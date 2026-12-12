@@ -27,6 +27,11 @@ class Health(BaseModel):
     status: str
 
 
+class Readiness(BaseModel):
+    status: str
+    tables: dict[str, bool]
+
+
 class IndicatorOut(BaseModel):
     code: str
     name: str
@@ -98,6 +103,14 @@ _OBSERVATIONS: LiteralString = """
     LIMIT %(limit)s OFFSET %(offset)s
 """
 
+# Which ETL tables exist. ``observations`` is required to serve data; the
+# reference tables only add names, so their absence does not make the API unready.
+_TABLES: LiteralString = """
+    SELECT to_regclass('observations') IS NOT NULL AS observations,
+           to_regclass('countries') IS NOT NULL AS countries,
+           to_regclass('indicators') IS NOT NULL AS indicators
+"""
+
 # Latest year with a value, per country (one row per country and dimension
 # value is picked by DISTINCT ON on the country).
 _LATEST: LiteralString = """
@@ -155,9 +168,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/health", response_model=Health, tags=["meta"])
-    def health(conn: Db) -> Health:
-        conn.execute("SELECT 1")
+    def health() -> Health:
+        """Liveness: the process is up. Does not touch the database."""
         return Health(status="ok")
+
+    @app.get(
+        "/readyz",
+        response_model=Readiness,
+        responses={503: {"model": Readiness}},
+        tags=["meta"],
+    )
+    def readyz(conn: Db) -> JSONResponse | Readiness:
+        """Readiness: the database answers and the ETL tables exist (503 otherwise)."""
+        tables = dict(conn.execute(_TABLES).fetchone() or {})
+        ready = bool(tables.get("observations"))
+        body = Readiness(status="ready" if ready else "not ready", tables=tables)
+        if ready:
+            return body
+        return JSONResponse(status_code=503, content=body.model_dump())
 
     @app.get("/indicators", response_model=list[IndicatorOut], tags=["indicators"])
     def indicators(
