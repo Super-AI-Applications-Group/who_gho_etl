@@ -27,7 +27,7 @@ docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl hiv malaria
 
 ## Scheduled runs
 
-The `etl` service repeats the full load on a fixed interval, in one long-running container:
+The `etl` service repeats the load on a fixed interval, in one long-running container:
 
 - The first run starts right away, then one run every `ETL_INTERVAL_HOURS` (default `12`).
 - Each run logs its start, its end and its result, with timestamps:
@@ -39,6 +39,21 @@ The `etl` service repeats the full load on a fixed interval, in one long-running
 - A run that fails (for example, the database is down) is logged as `failed: ...`, and the next scheduled run still happens.
 - `ETL_INTERVAL_HOURS=0`, or unset when running locally, runs once and exits with the usual codes (`0`, `1`, `2`).
 - To change the interval, set it in `.env`, then run `docker compose up -d`.
+
+### Incremental loads
+
+Re-downloading everything every run is slow and mostly pointless, because old years rarely change. So:
+
+- An indicator that already loaded successfully in an earlier run only re-fetches the last `ETL_REFRESH_YEARS` years (default `3`, minimum `1`). The filter is `$filter=TimeDim ge <year>`. Filtering by date is not supported by the API.
+- An indicator that has never loaded successfully (for example, one just added to the catalog) loads in full.
+- Every run is recorded in the `load_runs` table (`started_at`, `finished_at`, `status`, and the indicators that loaded). An indicator counts as loaded once it appears there.
+- `--full` reloads every year of every indicator, for example after a change to the data model:
+  ```bash
+  docker compose run --rm etl --full
+  ```
+  With `--full` set on a scheduled run, every scheduled run is full.
+
+A normal incremental run prints `incremental: 18, full: 0` and reads about a tenth of the rows of a full run. Revisions older than the window are only picked up by `--full`.
 
 ## Checking that it works
 
@@ -104,6 +119,7 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 | `GHO_BASE_URL` | no | `https://ghoapi.azureedge.net/api` | GHO API base URL |
 | `ETL_PAGE_SIZE` | no | `500` | Rows requested per API page |
 | `ETL_INTERVAL_HOURS` | no | `12` in Compose, unset locally | Hours between runs. Empty or `0` runs once and exits. |
+| `ETL_REFRESH_YEARS` | no | `3` | Recent years re-fetched on incremental runs (at least `1`) |
 | `ETL_CATALOG_PATH` | no | `config/diseases.toml` | Disease catalog file |
 | `TEST_DATABASE_URL` | no | none | Enables the database tests. Must point to a test database. |
 
