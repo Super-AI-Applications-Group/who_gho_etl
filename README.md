@@ -109,6 +109,16 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 
 Never commit `.env`. It is git-ignored; `.env.example` is the template.
 
+## Reference tables
+
+Lookup tables come from the GHO dimensions. They are separate from the observations load, and each refresh upserts by code:
+
+```bash
+docker compose run --rm etl --refresh-reference countries   # 234 countries with WHO region
+```
+
+Table `countries(code, name, region_code, region_name)`. Joining it to `observations` on `country_code` gives names. About 11 observation codes are WHO regions and World Bank groups (for example `AFR`, `GLOBAL`, `WB_LMI`) rather than countries, so they have no row here.
+
 ## Adding a disease
 
 Add a table to [`config/diseases.toml`](config/diseases.toml) with the GHO indicator codes:

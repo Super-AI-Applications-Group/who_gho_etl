@@ -19,3 +19,13 @@ class Observation:
     value_text: str | None
     low: float | None
     high: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class Country:
+    """One row of the GHO country dimension, with its WHO region."""
+
+    code: str
+    name: str
+    region_code: str | None
+    region_name: str | None
