@@ -34,12 +34,17 @@ jobs:
       TEST_DATABASE_URL: postgresql://gho:ci-only-password@localhost:5432/gho_test
 
     steps:
-      - uses: actions/checkout@v5
-        with:
-          # Check out the PR branch, not refs/pull/N/merge: that fetch failed
-          # with "couldn't find remote ref" on every run of PR #26.
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      # This repo uses SHA-256 object ids. actions/checkout clones with a SHA-1
+      # client and fails with "mismatched algorithms", so fetch by hand.
+      - name: Checkout PR branch (SHA-256 repo)
+        env:
+          REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}.git"
+          git fetch --quiet --depth 1 origin "$REF"
+          git checkout --quiet FETCH_HEAD
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
