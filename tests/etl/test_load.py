@@ -68,6 +68,7 @@ def reference_loader() -> Iterator[PostgresReferenceLoader]:
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS countries")
         conn.execute("DROP TABLE IF EXISTS indicators")
+        conn.execute("DROP TABLE IF EXISTS load_runs")
     instance = PostgresReferenceLoader(TEST_URL)
     yield instance
     instance.close()
@@ -104,3 +105,19 @@ def test_indicators_upsert_by_code_and_keep_archived_flag(reference_loader):
         ("HIV_0000000026", "Number of new HIV infections", False),
         ("OLD_CODE", "Archived, see NEW_CODE", True),
     ]
+
+
+def test_run_log_reports_indicators_that_loaded():
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS load_runs")
+    loader = PostgresLoader(TEST_URL)
+    try:
+        assert loader.loaded_indicators() == set()
+        loader.record_run(now, now, "partial", ["A", "B"])
+        loader.record_run(now, now, "ok", ["B", "C"])
+        assert loader.loaded_indicators() == {"A", "B", "C"}
+    finally:
+        loader.close()

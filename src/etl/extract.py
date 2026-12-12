@@ -24,7 +24,9 @@ class GhoRecord(TypedDict, total=False):
 
 
 class Extractor(Protocol):
-    def extract(self, indicator: str) -> Iterator[GhoRecord]: ...
+    def extract(
+        self, indicator: str, since_year: int | None = None
+    ) -> Iterator[GhoRecord]: ...
 
 
 class GhoExtractor:
@@ -39,17 +41,25 @@ class GhoExtractor:
         self._base_url = base_url.rstrip("/")
         self._page_size = page_size
 
-    def extract(self, indicator: str) -> Iterator[GhoRecord]:
+    def extract(
+        self, indicator: str, since_year: int | None = None
+    ) -> Iterator[GhoRecord]:
+        """Yield rows of ``indicator``; with ``since_year`` only rows from that year on."""
         skip = 0
         while True:
-            rows = self._fetch_page(indicator, skip)
+            rows = self._fetch_page(indicator, skip, since_year)
             yield from rows
             if len(rows) < self._page_size:
                 return
             skip += self._page_size
 
-    def _fetch_page(self, indicator: str, skip: int) -> list[GhoRecord]:
+    def _fetch_page(
+        self, indicator: str, skip: int, since_year: int | None
+    ) -> list[GhoRecord]:
         params = {"$top": str(self._page_size), "$skip": str(skip)}
+        # TimeDim is the only filter GHO supports for update windows; Date does not work.
+        if since_year is not None:
+            params["$filter"] = f"TimeDim ge {since_year}"
         try:
             payload = self._fetcher.get_json(f"{self._base_url}/{indicator}", params)
         except FetchError as exc:

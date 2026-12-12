@@ -1,6 +1,6 @@
 """Orchestrates extract, transform and load for a list of indicators."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import batched
 
@@ -16,6 +16,11 @@ class RunStats:
     observations_loaded: int = 0
     indicators_ok: list[str] = field(default_factory=list)
     indicators_failed: dict[str, str] = field(default_factory=dict)
+
+
+def since_year(refresh_years: int, current_year: int) -> int:
+    """First year of the refresh window: the current year and the N-1 before it."""
+    return current_year - refresh_years + 1
 
 
 class Pipeline:
@@ -39,12 +44,17 @@ class Pipeline:
         self._loader = loader
         self._batch_size = batch_size
 
-    def run(self, indicators: Iterable[str]) -> RunStats:
+    def run(
+        self, indicators: Iterable[str], since_years: Mapping[str, int] | None = None
+    ) -> RunStats:
+        """Load each indicator. Indicators missing from ``since_years`` load in full."""
+        since = since_years or {}
         stats = RunStats()
         for indicator in indicators:
             try:
                 for batch in batched(
-                    self._observations(indicator, stats), self._batch_size
+                    self._observations(indicator, since.get(indicator), stats),
+                    self._batch_size,
                 ):
                     stats.observations_loaded += self._loader.load(batch)
             except ExtractError as exc:
@@ -53,8 +63,10 @@ class Pipeline:
                 stats.indicators_ok.append(indicator)
         return stats
 
-    def _observations(self, indicator: str, stats: RunStats) -> Iterator[Observation]:
-        for record in self._extractor.extract(indicator):
+    def _observations(
+        self, indicator: str, since_year_: int | None, stats: RunStats
+    ) -> Iterator[Observation]:
+        for record in self._extractor.extract(indicator, since_year_):
             stats.records_read += 1
             observation = self._transformer.transform(record)
             if observation is not None:

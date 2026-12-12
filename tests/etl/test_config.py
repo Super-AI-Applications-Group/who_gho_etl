@@ -34,3 +34,13 @@ def test_interval_hours_rejects_bad_values(raw):
         Settings.from_env(
             {"DATABASE_URL": "postgresql://u:p@h/db", "ETL_INTERVAL_HOURS": raw}
         )
+
+
+def test_refresh_years_defaults_to_three_and_must_be_positive():
+    base = {"DATABASE_URL": "postgresql://u:p@h/db"}
+    assert Settings.from_env(base).refresh_years == 3
+    assert Settings.from_env({**base, "ETL_REFRESH_YEARS": "5"}).refresh_years == 5
+    with pytest.raises(ConfigError, match="at least 1"):
+        Settings.from_env({**base, "ETL_REFRESH_YEARS": "0"})
+    with pytest.raises(ConfigError, match="whole number"):
+        Settings.from_env({**base, "ETL_REFRESH_YEARS": "three"})

@@ -18,6 +18,7 @@ class Settings:
     database_url: str
     catalog_path: Path
     page_size: int
+    refresh_years: int  # incremental runs re-fetch this many recent years
     interval_hours: float | None  # None: run once and exit
 
     @classmethod
@@ -31,8 +32,21 @@ class Settings:
             database_url=database_url,
             catalog_path=Path(values.get("ETL_CATALOG_PATH", "config/diseases.toml")),
             page_size=int(values.get("ETL_PAGE_SIZE", "500")),
+            refresh_years=_parse_refresh_years(values.get("ETL_REFRESH_YEARS", "3")),
             interval_hours=_parse_interval(values.get("ETL_INTERVAL_HOURS", "")),
         )
+
+
+def _parse_refresh_years(raw: str) -> int:
+    try:
+        years = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigError(
+            f"ETL_REFRESH_YEARS must be a whole number, got {raw!r}"
+        ) from exc
+    if years < 1:
+        raise ConfigError(f"ETL_REFRESH_YEARS must be at least 1, got {raw!r}")
+    return years
 
 
 def _parse_interval(raw: str) -> float | None:

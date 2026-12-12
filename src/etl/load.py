@@ -1,6 +1,7 @@
 """Write observations to storage. Each target implements ``Loader``."""
 
 from collections.abc import Iterable
+from datetime import datetime
 from typing import LiteralString, Protocol
 
 import psycopg
@@ -48,10 +49,47 @@ class PostgresLoader:
             high          = EXCLUDED.high
     """
 
+    RUNS_SCHEMA: LiteralString = """
+        CREATE TABLE IF NOT EXISTS load_runs (
+            id         BIGSERIAL PRIMARY KEY,
+            started_at TIMESTAMPTZ NOT NULL,
+            finished_at TIMESTAMPTZ NOT NULL,
+            status     TEXT NOT NULL,
+            indicators TEXT[] NOT NULL DEFAULT '{}'
+        )
+    """
+
+    _RUN_INSERT: LiteralString = """
+        INSERT INTO load_runs (started_at, finished_at, status, indicators)
+        VALUES (%s, %s, %s, %s)
+    """
+
+    _LOADED_QUERY: LiteralString = """
+        SELECT DISTINCT unnest(indicators) FROM load_runs
+    """
+
     def __init__(self, database_url: str) -> None:
         self._conn = psycopg.connect(database_url)
         with self._conn.transaction(), self._conn.cursor() as cur:
             cur.execute(self.SCHEMA)
+            cur.execute(self.RUNS_SCHEMA)
+
+    def loaded_indicators(self) -> set[str]:
+        """Indicators that loaded successfully in some earlier run."""
+        with self._conn.transaction(), self._conn.cursor() as cur:
+            cur.execute(self._LOADED_QUERY)
+            return {row[0] for row in cur.fetchall()}
+
+    def record_run(
+        self,
+        started_at: datetime,
+        finished_at: datetime,
+        status: str,
+        indicators: list[str],
+    ) -> None:
+        """Log one run; ``indicators`` are the ones that loaded successfully."""
+        with self._conn.transaction(), self._conn.cursor() as cur:
+            cur.execute(self._RUN_INSERT, (started_at, finished_at, status, indicators))
 
     def load(self, observations: Iterable[Observation]) -> int:
         rows = [

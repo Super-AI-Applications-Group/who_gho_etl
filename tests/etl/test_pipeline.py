@@ -2,7 +2,7 @@ from collections.abc import Iterable, Iterator
 
 from src.etl.domain import Observation
 from src.etl.extract import ExtractError, GhoRecord
-from src.etl.pipeline import Pipeline
+from src.etl.pipeline import Pipeline, since_year
 from src.etl.transform import GhoTransformer
 
 
@@ -12,8 +12,12 @@ class FakeExtractor:
     ) -> None:
         self.data = data
         self.broken = broken
+        self.since: dict[str, int | None] = {}
 
-    def extract(self, indicator: str) -> Iterator[GhoRecord]:
+    def extract(
+        self, indicator: str, since_year: int | None = None
+    ) -> Iterator[GhoRecord]:
+        self.since[indicator] = since_year
         if indicator in self.broken:
             raise ExtractError(f"{indicator}: boom")
         yield from self.data.get(indicator, [])
@@ -73,3 +77,15 @@ def test_skipped_records_are_read_but_not_loaded():
     stats = Pipeline(FakeExtractor(data), GhoTransformer(), FakeLoader()).run(["A"])
     assert stats.records_read == 1
     assert stats.observations_loaded == 0
+
+
+def test_since_years_are_passed_per_indicator_and_missing_means_full():
+    data = {"A": [_record("A", 2025)], "B": [_record("B", 2000)]}
+    extractor = FakeExtractor(data)
+    Pipeline(extractor, GhoTransformer(), FakeLoader()).run(["A", "B"], {"A": 2024})
+    assert extractor.since == {"A": 2024, "B": None}
+
+
+def test_since_year_window_counts_current_year_and_previous_ones():
+    assert since_year(3, 2026) == 2024
+    assert since_year(1, 2026) == 2026
