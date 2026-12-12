@@ -35,6 +35,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Check out the PR branch, not refs/pull/N/merge: that fetch failed
+          # with "couldn't find remote ref" on every run of PR #26.
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
