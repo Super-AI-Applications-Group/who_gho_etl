@@ -34,11 +34,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://gho:ci-only-password@localhost:5432/gho_test
 
     steps:
-      - uses: actions/checkout@v4
-        with:
-          # Check the PR head itself, not the GitHub merge commit: the merge ref
-          # fetch failed intermittently. Rebase merges put this same tree on dev.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v5
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
