@@ -4,4 +4,10 @@ services:
       context: .
       dockerfile: Dockerfile
     image: who-gho-etl:latest
-    restart: unless-stopped
+    volumes:
+      - gho-data:/app/data
+    # One-shot run: restarting on exit would loop. Scheduling comes later.
+    restart: "no"
+
+volumes:
+  gho-data:
