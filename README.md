@@ -115,9 +115,11 @@ Lookup tables come from the GHO dimensions. They are separate from the observati
 
 ```bash
 docker compose run --rm etl --refresh-reference countries   # 234 countries with WHO region
+docker compose run --rm etl --refresh-reference indicators  # ~3,100 indicator codes and names
 ```
 
-Table `countries(code, name, region_code, region_name)`. Joining it to `observations` on `country_code` gives names. About 11 observation codes are WHO regions and World Bank groups (for example `AFR`, `GLOBAL`, `WB_LMI`) rather than countries, so they have no row here.
+- `countries(code, name, region_code, region_name)`. Joining it to `observations` on `country_code` gives names. About 11 observation codes are WHO regions and World Bank groups (for example `AFR`, `GLOBAL`, `WB_LMI`) rather than countries, so they have no row here.
+- `indicators(code, name, language, archived)`. `archived` is true when GHO's name starts with "Archived" (34 of them). Catalog indicators are all current.
 
 ## Adding a disease
 
