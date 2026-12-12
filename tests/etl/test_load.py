@@ -12,7 +12,7 @@ from typing import LiteralString
 import psycopg
 import pytest
 
-from src.etl.domain import Country, Observation
+from src.etl.domain import Country, Indicator, Observation
 from src.etl.load import PostgresLoader, PostgresReferenceLoader
 
 TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -67,6 +67,7 @@ def test_empty_batch_writes_nothing(loader: PostgresLoader):
 def reference_loader() -> Iterator[PostgresReferenceLoader]:
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS countries")
+        conn.execute("DROP TABLE IF EXISTS indicators")
     instance = PostgresReferenceLoader(TEST_URL)
     yield instance
     instance.close()
@@ -83,3 +84,23 @@ def test_countries_upsert_by_code(reference_loader):
     with psycopg.connect(TEST_URL) as conn:
         rows = conn.execute("SELECT code, name FROM countries ORDER BY code").fetchall()
     assert rows == [("ARG", "Argentina"), ("URY", "Uruguay (renamed)")]
+
+
+def test_indicators_upsert_by_code_and_keep_archived_flag(reference_loader):
+    reference_loader.save_indicators(
+        [Indicator("HIV_0000000026", "New infections", "EN", False)]
+    )
+    reference_loader.save_indicators(
+        [
+            Indicator("HIV_0000000026", "Number of new HIV infections", "EN", False),
+            Indicator("OLD_CODE", "Archived, see NEW_CODE", "EN", True),
+        ]
+    )
+    with psycopg.connect(TEST_URL) as conn:
+        rows = conn.execute(
+            "SELECT code, name, archived FROM indicators ORDER BY code"
+        ).fetchall()
+    assert rows == [
+        ("HIV_0000000026", "Number of new HIV infections", False),
+        ("OLD_CODE", "Archived, see NEW_CODE", True),
+    ]

@@ -5,7 +5,7 @@ from typing import LiteralString, Protocol
 
 import psycopg
 
-from src.etl.domain import Country, Observation
+from src.etl.domain import Country, Indicator, Observation
 
 
 class Loader(Protocol):
@@ -97,10 +97,36 @@ class PostgresReferenceLoader:
             region_name = EXCLUDED.region_name
     """
 
+    INDICATORS_SCHEMA: LiteralString = """
+        CREATE TABLE IF NOT EXISTS indicators (
+            code     TEXT PRIMARY KEY,
+            name     TEXT NOT NULL,
+            language TEXT,
+            archived BOOLEAN NOT NULL DEFAULT FALSE
+        )
+    """
+
+    _INDICATORS_UPSERT: LiteralString = """
+        INSERT INTO indicators (code, name, language, archived)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (code) DO UPDATE SET
+            name     = EXCLUDED.name,
+            language = EXCLUDED.language,
+            archived = EXCLUDED.archived
+    """
+
     def __init__(self, database_url: str) -> None:
         self._conn = psycopg.connect(database_url)
         with self._conn.transaction(), self._conn.cursor() as cur:
             cur.execute(self.COUNTRIES_SCHEMA)
+            cur.execute(self.INDICATORS_SCHEMA)
+
+    def save_indicators(self, indicators: Iterable[Indicator]) -> int:
+        rows = [(i.code, i.name, i.language, i.archived) for i in indicators]
+        if rows:
+            with self._conn.transaction(), self._conn.cursor() as cur:
+                cur.executemany(self._INDICATORS_UPSERT, rows)
+        return len(rows)
 
     def save_countries(self, countries: Iterable[Country]) -> int:
         rows = [(c.code, c.name, c.region_code, c.region_name) for c in countries]

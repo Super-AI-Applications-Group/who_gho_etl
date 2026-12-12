@@ -29,3 +29,13 @@ class Country:
     name: str
     region_code: str | None
     region_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Indicator:
+    """One GHO indicator. Archived ones are kept, flagged, for old data."""
+
+    code: str
+    name: str
+    language: str | None
+    archived: bool
