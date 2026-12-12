@@ -5,7 +5,7 @@ ETL pipeline that extracts infectious-disease data from the World Health Organiz
 - **Data source:** WHO GHO OData API, base URL `https://ghoapi.azureedge.net/api` (see [who.int/data/gho/info/gho-odata-api](https://who.int/data/gho/info/gho-odata-api)).
 - **Access:** public. No API key or login.
 - **Diseases:** defined in [`config/diseases.toml`](config/diseases.toml). Today: HIV, malaria, tuberculosis, cholera, hepatitis, leprosy and vaccine coverage (DTP, polio, measles).
-- **Scheduling:** not yet. Each run is manual for now; a recurring run is tracked in [#17](https://github.com/Super-AI-Applications-Group/who_gho_etl/issues/17).
+- **Scheduling:** `docker compose up` runs the ETL every 12 hours (`ETL_INTERVAL_HOURS`). See [Scheduled runs](#scheduled-runs).
 
 ## Quick start (Docker)
 
@@ -16,14 +16,29 @@ cp .env.example .env          # then set a password in POSTGRES_PASSWORD
 docker compose up --build     # starts PostgreSQL, waits until it is healthy, runs the ETL for all diseases
 ```
 
-The ETL exits when it finishes. PostgreSQL keeps running; stop everything with `docker compose down`. Data is kept in the `pgdata` volume, so `docker compose down` does not delete it (`docker compose down -v` does).
+The `etl` service then keeps running and repeats the load every `ETL_INTERVAL_HOURS` hours. Stop everything with `docker compose down`. Data is kept in the `pgdata` volume, so `docker compose down` does not delete it (`docker compose down -v` does).
 
-To load only some diseases:
+To load only some diseases, or to run once without the schedule:
 
 ```bash
-docker compose run --rm etl hiv
-docker compose run --rm etl hiv malaria
+docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl hiv
+docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl hiv malaria
 ```
+
+## Scheduled runs
+
+The `etl` service repeats the full load on a fixed interval, in one long-running container:
+
+- The first run starts right away, then one run every `ETL_INTERVAL_HOURS` (default `12`).
+- Each run logs its start, its end and its result, with timestamps:
+  ```
+  run 2 started at 2026-12-13T04:00:00Z
+  records read: 57599, observations loaded: 57599, indicators ok: 18, failed: 0
+  run 2 finished with exit code 0 in 29.7s at 2026-12-13T04:00:30Z
+  ```
+- A run that fails (for example, the database is down) is logged as `failed: ...`, and the next scheduled run still happens.
+- `ETL_INTERVAL_HOURS=0`, or unset when running locally, runs once and exits with the usual codes (`0`, `1`, `2`).
+- To change the interval, set it in `.env`, then run `docker compose up -d`.
 
 ## Checking that it works
 
@@ -88,6 +103,7 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 | `DATABASE_URL` | yes (local runs) | none | Full connection string, e.g. `postgresql://gho:pw@localhost:5432/gho`. Compose builds it from the `POSTGRES_*` variables. |
 | `GHO_BASE_URL` | no | `https://ghoapi.azureedge.net/api` | GHO API base URL |
 | `ETL_PAGE_SIZE` | no | `500` | Rows requested per API page |
+| `ETL_INTERVAL_HOURS` | no | `12` in Compose, unset locally | Hours between runs. Empty or `0` runs once and exits. |
 | `ETL_CATALOG_PATH` | no | `config/diseases.toml` | Disease catalog file |
 | `TEST_DATABASE_URL` | no | none | Enables the database tests. Must point to a test database. |
 

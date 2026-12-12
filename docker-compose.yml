@@ -22,11 +22,14 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # Hours between runs. Use 0 for a single run, e.g.:
+      #   docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl hiv
+      ETL_INTERVAL_HOURS: ${ETL_INTERVAL_HOURS:-12}
     depends_on:
       postgres:
         condition: service_healthy
-    # One-shot run: restarting on exit would loop. Scheduling is tracked in #17.
-    restart: "no"
+    # The scheduled loop runs until stopped; restart it if the container dies.
+    restart: unless-stopped
 
 volumes:
   pgdata:
