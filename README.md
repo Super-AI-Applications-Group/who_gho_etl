@@ -125,6 +125,31 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 
 Never commit `.env`. It is git-ignored; `.env.example` is the template.
 
+## Query API
+
+With `docker compose up`, a read-only API runs on `http://127.0.0.1:8000`. Interactive docs are at `/docs`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | Checks the database connection |
+| `GET /indicators?q=&include_archived=false` | Search indicators by code or name |
+| `GET /countries?q=&region=` | Search countries, optionally by WHO region code (e.g. `AMR`) |
+| `GET /observations?indicator=&country=&dimension=&from_year=&to_year=&limit=&offset=` | Observations with country and region names. `country` can be repeated. `limit` is at most 5000 |
+| `GET /indicators/{code}/latest?dimension=` | Latest year with a value, per country |
+
+```bash
+curl "http://127.0.0.1:8000/indicators?q=malaria"
+curl "http://127.0.0.1:8000/observations?indicator=MALARIA_EST_CASES&country=BRA&country=IND&from_year=2020"
+```
+
+The API connects with a read-only session setting, so it cannot write. It needs the ETL tables, and the names in `/observations` need `countries` (run `--refresh-reference countries`). Without the schema it returns `503`.
+
+Run it locally without Docker (needs `DATABASE_URL`):
+
+```bash
+uv run uvicorn src.api.app:create_app --factory --port 8000
+```
+
 ## Reference tables
 
 Lookup tables come from the GHO dimensions. They are separate from the observations load, and each refresh upserts by code:
