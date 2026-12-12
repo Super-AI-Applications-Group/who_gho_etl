@@ -18,11 +18,15 @@ from src.etl.extract import ExtractError, GhoExtractor
 from src.etl.http import UrllibJsonFetcher
 from src.etl.load import PostgresLoader, PostgresReferenceLoader
 from src.etl.pipeline import Pipeline
-from src.etl.reference import GhoReferenceSource, refresh_countries
+from src.etl.reference import (
+    GhoReferenceSource,
+    refresh_countries,
+    refresh_indicators,
+)
 from src.etl.schedule import run_every
 from src.etl.transform import GhoTransformer
 
-REFERENCE_TABLES = ("countries",)
+REFERENCE_TABLES = ("countries", "indicators")
 
 
 def run_etl(settings: Settings, diseases: Sequence[str]) -> int:
@@ -59,6 +63,8 @@ def refresh_reference(settings: Settings, table: str) -> int:
     try:
         if table == "countries":
             written = refresh_countries(source, loader)
+        elif table == "indicators":
+            written = refresh_indicators(source, loader)
         else:  # argparse limits the choices, so this is only a guard
             raise ValueError(f"unknown reference table: {table}")
     except ExtractError as exc:

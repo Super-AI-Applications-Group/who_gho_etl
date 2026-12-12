@@ -1,9 +1,9 @@
 import pytest
 
-from src.etl.domain import Country
+from src.etl.domain import Country, Indicator
 from src.etl.extract import ExtractError
 from src.etl.http import FetchError
-from src.etl.reference import GhoReferenceSource, refresh_countries
+from src.etl.reference import GhoReferenceSource, refresh_countries, refresh_indicators
 
 BASE = "https://example.test/api"
 
@@ -80,3 +80,59 @@ def test_refresh_countries_writes_every_country():
     written = refresh_countries(GhoReferenceSource(FakeFetcher(payload), BASE), loader)
     assert written == 1
     assert loader.saved == [Country("URY", "Uruguay", None, None)]
+
+
+class FakeIndicatorLoader:
+    def __init__(self) -> None:
+        self.saved: list[Indicator] = []
+
+    def save_indicators(self, indicators):
+        self.saved = list(indicators)
+        return len(self.saved)
+
+
+def test_indicators_are_mapped_and_archived_flag_comes_from_name():
+    payload = {
+        "value": [
+            {
+                "IndicatorCode": "HIV_0000000026",
+                "IndicatorName": "Number of new HIV infections",
+                "Language": "EN",
+            },
+            {
+                "IndicatorCode": "Adult_curr_cig_smoking",
+                "IndicatorName": "Archived, see TOBACCO_INDICATOR",
+                "Language": "EN",
+            },
+        ]
+    }
+    indicators = GhoReferenceSource(FakeFetcher(payload), BASE).indicators()
+    assert indicators == [
+        Indicator("HIV_0000000026", "Number of new HIV infections", "EN", False),
+        Indicator(
+            "Adult_curr_cig_smoking", "Archived, see TOBACCO_INDICATOR", "EN", True
+        ),
+    ]
+
+
+def test_indicator_rows_without_code_are_skipped():
+    payload = {"value": [{"IndicatorName": "no code"}, {"IndicatorCode": "X1"}]}
+    indicators = GhoReferenceSource(FakeFetcher(payload), BASE).indicators()
+    assert indicators == [Indicator("X1", "X1", None, False)]
+
+
+def test_refresh_indicators_writes_every_indicator():
+    payload = {
+        "value": [
+            {
+                "IndicatorCode": "MALARIA_EST_CASES",
+                "IndicatorName": "Cases",
+                "Language": "EN",
+            }
+        ]
+    }
+    loader = FakeIndicatorLoader()
+    assert (
+        refresh_indicators(GhoReferenceSource(FakeFetcher(payload), BASE), loader) == 1
+    )
+    assert loader.saved == [Indicator("MALARIA_EST_CASES", "Cases", "EN", False)]
