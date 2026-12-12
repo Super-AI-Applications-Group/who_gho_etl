@@ -18,6 +18,7 @@ class Settings:
     database_url: str
     catalog_path: Path
     page_size: int
+    interval_hours: float | None  # None: run once and exit
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -30,4 +31,19 @@ class Settings:
             database_url=database_url,
             catalog_path=Path(values.get("ETL_CATALOG_PATH", "config/diseases.toml")),
             page_size=int(values.get("ETL_PAGE_SIZE", "500")),
+            interval_hours=_parse_interval(values.get("ETL_INTERVAL_HOURS", "")),
         )
+
+
+def _parse_interval(raw: str) -> float | None:
+    """Empty or 0 means a single run; a positive number repeats every N hours."""
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        hours = float(raw)
+    except ValueError as exc:
+        raise ConfigError(f"ETL_INTERVAL_HOURS must be a number, got {raw!r}") from exc
+    if hours < 0:
+        raise ConfigError(f"ETL_INTERVAL_HOURS must not be negative, got {raw!r}")
+    return hours or None
