@@ -12,8 +12,8 @@ from typing import LiteralString
 import psycopg
 import pytest
 
-from src.etl.domain import Observation
-from src.etl.load import PostgresLoader
+from src.etl.domain import Country, Observation
+from src.etl.load import PostgresLoader, PostgresReferenceLoader
 
 TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
 
@@ -61,3 +61,25 @@ def test_dimension_is_part_of_the_key(loader: PostgresLoader):
 def test_empty_batch_writes_nothing(loader: PostgresLoader):
     assert loader.load([]) == 0
     assert _rows("SELECT COUNT(*) FROM observations") == [(0,)]
+
+
+@pytest.fixture
+def reference_loader() -> Iterator[PostgresReferenceLoader]:
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS countries")
+    instance = PostgresReferenceLoader(TEST_URL)
+    yield instance
+    instance.close()
+
+
+def test_countries_upsert_by_code(reference_loader):
+    reference_loader.save_countries([Country("URY", "Uruguay", "AMR", "Americas")])
+    reference_loader.save_countries(
+        [
+            Country("URY", "Uruguay (renamed)", "AMR", "Americas"),
+            Country("ARG", "Argentina", None, None),
+        ]
+    )
+    with psycopg.connect(TEST_URL) as conn:
+        rows = conn.execute("SELECT code, name FROM countries ORDER BY code").fetchall()
+    assert rows == [("ARG", "Argentina"), ("URY", "Uruguay (renamed)")]
