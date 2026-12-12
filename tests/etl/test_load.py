@@ -1,46 +1,63 @@
-from pathlib import Path
+"""Integration tests for PostgresLoader.
+
+They need a PostgreSQL database and run only when TEST_DATABASE_URL is set.
+The test database's ``observations`` table is dropped before each test, so
+never point this at a database with real data.
+"""
+
+import os
+from collections.abc import Iterator
+from typing import LiteralString
+
+import psycopg
+import pytest
 
 from src.etl.domain import Observation
-from src.etl.load import SqliteLoader
+from src.etl.load import PostgresLoader
+
+TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set")
 
 
-def _obs(value: float | None, text: str = "x") -> Observation:
-    return Observation("HIV_0000000026", "URY", 2020, "", value, text, None, None)
+@pytest.fixture
+def loader() -> Iterator[PostgresLoader]:
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS observations")
+    instance = PostgresLoader(TEST_URL)
+    yield instance
+    instance.close()
 
 
-def test_creates_parent_directory_and_table(tmp_path: Path):
-    db = tmp_path / "nested" / "gho.sqlite3"
-    loader = SqliteLoader(db)
+def _obs(value: float | None, text: str = "x", dimension: str = "") -> Observation:
+    return Observation(
+        "HIV_0000000026", "URY", 2020, dimension, value, text, None, None
+    )
+
+
+def _rows(
+    sql: LiteralString = "SELECT numeric_value, value_text FROM observations",
+) -> list[tuple]:
+    with psycopg.connect(TEST_URL) as conn:
+        return conn.execute(sql).fetchall()
+
+
+def test_creates_table_and_inserts(loader: PostgresLoader):
     assert loader.load([_obs(1.0)]) == 1
-    loader.close()
-    assert db.exists()
+    assert _rows() == [(1.0, "x")]
 
 
-def test_rerun_updates_instead_of_duplicating(tmp_path: Path):
-    db = tmp_path / "gho.sqlite3"
-    loader = SqliteLoader(db)
+def test_rerun_updates_instead_of_duplicating(loader: PostgresLoader):
     loader.load([_obs(1.0, "old")])
     loader.load([_obs(2.0, "new")])
-    loader.close()
-
-    import sqlite3
-
-    with sqlite3.connect(db) as conn:
-        rows = conn.execute(
-            "SELECT numeric_value, value_text FROM observations"
-        ).fetchall()
-    assert rows == [(2.0, "new")]
+    assert _rows() == [(2.0, "new")]
 
 
-def test_dimension_is_part_of_the_key(tmp_path: Path):
-    db = tmp_path / "gho.sqlite3"
-    loader = SqliteLoader(db)
-    male = Observation("HIV_0000000026", "URY", 2020, "Male", 1.0, None, None, None)
-    female = Observation("HIV_0000000026", "URY", 2020, "Female", 2.0, None, None, None)
-    loader.load([male, female])
-    loader.close()
+def test_dimension_is_part_of_the_key(loader: PostgresLoader):
+    loader.load([_obs(1.0, dimension="Male"), _obs(2.0, dimension="Female")])
+    assert _rows("SELECT COUNT(*) FROM observations") == [(2,)]
 
-    import sqlite3
 
-    with sqlite3.connect(db) as conn:
-        assert conn.execute("SELECT COUNT(*) FROM observations").fetchone() == (2,)
+def test_empty_batch_writes_nothing(loader: PostgresLoader):
+    assert loader.load([]) == 0
+    assert _rows("SELECT COUNT(*) FROM observations") == [(0,)]

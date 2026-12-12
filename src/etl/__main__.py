@@ -10,7 +10,7 @@ from src.etl.catalog import load_catalog
 from src.etl.config import Settings
 from src.etl.extract import GhoExtractor
 from src.etl.http import UrllibJsonFetcher
-from src.etl.load import SqliteLoader
+from src.etl.load import PostgresLoader
 from src.etl.pipeline import Pipeline
 from src.etl.transform import GhoTransformer
 
@@ -30,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     indicators = list(dict.fromkeys(code for d in diseases for code in catalog[d]))
 
-    loader = SqliteLoader(settings.db_path)
+    loader = PostgresLoader(settings.database_url)
     try:
         pipeline = Pipeline(
             extractor=GhoExtractor(
