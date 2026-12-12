@@ -156,12 +156,17 @@ uv run uvicorn src.api.app:create_app --factory --port 8000
 
 ## Dashboard (Grafana)
 
-With `docker compose up`, Grafana runs on `http://127.0.0.1:3000`. Log in as `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env`. The dashboard **WHO GHO indicators** is provisioned, so there is nothing to set up.
+With `docker compose up`, Grafana runs on `http://127.0.0.1:3000`. Log in as `admin` with the password `GRAFANA_ADMIN_PASSWORD` from `.env`.
 
-- **Indicator**: pick one (archived indicators are hidden).
+The dashboard **WHO GHO indicators** is provisioned, so there is nothing to set up. Open it directly at `http://127.0.0.1:3000/d/who-gho`, or go to Dashboards and pick "WHO GHO indicators".
+
+- **Indicator**: the 18 catalog indicators that have data. The dashboard opens on `MALARIA_EST_CASES`.
+- **Breakdown**: some indicators are split by a dimension, for example `DATANATURE_COUNTRYREPORTED` (reported by the country) or `DATANATURE_MODELLED` (WHO estimate). Pick one; `no breakdown` is used for most indicators.
 - **Countries**: one or more, or all.
 - **From year / To year**: free text, used by every panel.
 - Panels: value over time per country, latest value per country, and the raw observations table.
+
+If a panel is empty, the selected country has no values for that indicator and breakdown. Try another breakdown or country.
 
 Grafana reads PostgreSQL through the `grafana_ro` role, which can only `SELECT`. The role is created by `postgres/init/10-grafana-readonly.sh`, which runs when the database volume is first created. For a volume that already exists, run it once:
 
