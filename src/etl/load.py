@@ -5,7 +5,7 @@ from typing import LiteralString, Protocol
 
 import psycopg
 
-from src.etl.domain import Observation
+from src.etl.domain import Country, Observation
 
 
 class Loader(Protocol):
@@ -70,6 +70,43 @@ class PostgresLoader:
         if rows:
             with self._conn.transaction(), self._conn.cursor() as cur:
                 cur.executemany(self._UPSERT, rows)
+        return len(rows)
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+class PostgresReferenceLoader:
+    """Upserts reference tables into PostgreSQL, keyed by their code."""
+
+    COUNTRIES_SCHEMA: LiteralString = """
+        CREATE TABLE IF NOT EXISTS countries (
+            code        TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            region_code TEXT,
+            region_name TEXT
+        )
+    """
+
+    _COUNTRIES_UPSERT: LiteralString = """
+        INSERT INTO countries (code, name, region_code, region_name)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (code) DO UPDATE SET
+            name        = EXCLUDED.name,
+            region_code = EXCLUDED.region_code,
+            region_name = EXCLUDED.region_name
+    """
+
+    def __init__(self, database_url: str) -> None:
+        self._conn = psycopg.connect(database_url)
+        with self._conn.transaction(), self._conn.cursor() as cur:
+            cur.execute(self.COUNTRIES_SCHEMA)
+
+    def save_countries(self, countries: Iterable[Country]) -> int:
+        rows = [(c.code, c.name, c.region_code, c.region_name) for c in countries]
+        if rows:
+            with self._conn.transaction(), self._conn.cursor() as cur:
+                cur.executemany(self._COUNTRIES_UPSERT, rows)
         return len(rows)
 
     def close(self) -> None:
