@@ -12,11 +12,11 @@ ETL pipeline that extracts infectious-disease data from the World Health Organiz
 You need Docker with Compose.
 
 ```bash
-cp .env.example .env          # then set a password in POSTGRES_PASSWORD
-docker compose up --build     # starts PostgreSQL, waits until it is healthy, runs the ETL for all diseases
+cp .env.example .env          # then set the passwords: POSTGRES_PASSWORD, GRAFANA_ADMIN_PASSWORD, GRAFANA_DB_PASSWORD
+docker compose up --build     # starts PostgreSQL, the ETL, the query API and Grafana; runs the ETL for all diseases
 ```
 
-The `etl` service then keeps running and repeats the load every `ETL_INTERVAL_HOURS` hours. Stop everything with `docker compose down`. Data is kept in the `pgdata` volume, so `docker compose down` does not delete it (`docker compose down -v` does).
+The `etl` service then keeps running and repeats the load every `ETL_INTERVAL_HOURS` hours. The other services are on localhost: the [query API](#query-api) on port 8000 and the [Grafana dashboard](#dashboard-grafana) on port 3000. Stop everything with `docker compose down`. Data is kept in the `pgdata` volume, so `docker compose down` does not delete it (`docker compose down -v` does).
 
 To load only some diseases, or to run once without the schedule:
 
@@ -121,6 +121,9 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 | `ETL_INTERVAL_HOURS` | no | `12` in Compose, unset locally | Hours between runs. Empty or `0` runs once and exits. |
 | `ETL_REFRESH_YEARS` | no | `3` | Recent years re-fetched on incremental runs (at least `1`) |
 | `ETL_CATALOG_PATH` | no | `config/diseases.toml` | Disease catalog file |
+| `GRAFANA_ADMIN_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password for the Grafana `admin` user |
+| `GRAFANA_DB_USER` | yes (Docker) | `grafana_ro` in `.env.example` | Read-only PostgreSQL role used by Grafana |
+| `GRAFANA_DB_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password of the read-only role. Letters and digits only. |
 | `TEST_DATABASE_URL` | no | none | Enables the database tests. Must point to a test database. |
 
 Never commit `.env`. It is git-ignored; `.env.example` is the template.
@@ -215,13 +218,21 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 | `src/etl/http.py` | JSON over HTTP with retries and backoff (standard library only) |
 | `src/etl/extract.py` | `GhoExtractor`: pages through `$top`/`$skip` for each indicator |
 | `src/etl/transform.py` | `GhoTransformer`: GHO row → `Observation`. Keeps `NumericValue` and the original `Value` text. |
-| `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension) |
-| `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run |
+| `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension), and the `load_runs` log. `PostgresReferenceLoader`: `countries` and `indicators` tables |
+| `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run. Computes the incremental year window |
+| `src/etl/reference.py` | `GhoReferenceSource`: reads the countries and indicators dimensions from GHO and upserts them |
+| `src/etl/schedule.py` | `run_every`: repeats a run on the `ETL_INTERVAL_HOURS` interval |
+| `src/etl/domain.py` | Dataclasses: `Observation`, `Country`, `Indicator` |
 | `src/etl/catalog.py` | Reads `config/diseases.toml` |
 | `src/etl/config.py` | Settings from environment variables |
 | `src/etl/__main__.py` | Command-line entry point |
+| `src/api/app.py` | Read-only FastAPI app (`create_app`), served by uvicorn |
 
-Data model: one table, `observations`, with the primary key `(indicator_code, country_code, year, dimension)`. `numeric_value` may be `NULL` when GHO has no number; `value_text` keeps GHO's text (it can include ranges such as `580 [<500 - 660]`).
+Data model:
+
+- `observations`, primary key `(indicator_code, country_code, year, dimension)`. `numeric_value` may be `NULL` when GHO has no number; `value_text` keeps GHO's text (it can include ranges such as `580 [<500 - 660]`).
+- `countries(code, name, region_code, region_name)` and `indicators(code, name, language, archived)`, from the reference refresh.
+- `load_runs(id, started_at, finished_at, status, indicators)`: one row per ETL run. Incremental loads read it to know which indicators already loaded.
 
 ## Contributing and branch protection
 
@@ -235,7 +246,7 @@ Rules on both branches:
 - Direct pushes are not allowed. All changes go through a pull request.
 - Force pushes and deletion are blocked.
 - Only **rebase** merges are allowed (no squash, no merge commits).
-- Required status checks (lint, type check, and the pipeline tests) are planned to run on a **self-hosted runner** on the maintainer's machine. They are not configured yet.
+- Required status check: `checks` (lint, format, type check and tests) from the CI workflow, on a GitHub-hosted runner. Tests that need PostgreSQL are skipped in CI unless a database is configured.
 
 Workflow:
 
