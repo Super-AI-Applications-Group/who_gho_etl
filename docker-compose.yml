@@ -31,5 +31,22 @@ services:
     # The scheduled loop runs until stopped; restart it if the container dies.
     restart: unless-stopped
 
+  # Read-only HTTP API (see README). Same image as etl, different entrypoint.
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: who-gho-etl:latest
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    entrypoint: ["uvicorn", "src.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
