@@ -63,10 +63,16 @@ def client() -> Iterator[TestClient]:
         yield test_client
 
 
+def test_health_is_up_without_a_database():
+    settings = Settings.from_env({"DATABASE_URL": "postgresql://u:p@127.0.0.1:1/none"})
+    with TestClient(create_app(settings)) as unreachable:
+        assert unreachable.get("/health").json() == {"status": "ok"}
+
+
 def test_unreachable_database_returns_503():
     settings = Settings.from_env({"DATABASE_URL": "postgresql://u:p@127.0.0.1:1/none"})
     with TestClient(create_app(settings)) as unreachable:
-        response = unreachable.get("/health")
+        response = unreachable.get("/readyz")
     assert response.status_code == 503
 
 
@@ -79,8 +85,23 @@ def test_openapi_docs_are_served():
 
 
 @needs_db
-def test_health(client):
-    assert client.get("/health").json() == {"status": "ok"}
+def test_readyz_reports_tables_when_ready(client):
+    body = client.get("/readyz").json()
+    assert body["status"] == "ready"
+    assert body["tables"] == {
+        "observations": True,
+        "countries": True,
+        "indicators": True,
+    }
+
+
+@needs_db
+def test_readyz_is_503_when_observations_missing(client):
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS observations")
+    response = client.get("/readyz")
+    assert response.status_code == 503
+    assert response.json()["tables"]["observations"] is False
 
 
 @needs_db

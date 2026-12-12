@@ -131,7 +131,8 @@ With `docker compose up`, a read-only API runs on `http://127.0.0.1:8000`. Inter
 
 | Endpoint | What it does |
 |---|---|
-| `GET /health` | Checks the database connection |
+| `GET /health` | Liveness: the process is up (no database call) |
+| `GET /readyz` | Readiness: the database answers and the `observations` table exists. Returns `503` otherwise |
 | `GET /indicators?q=&include_archived=false` | Search indicators by code or name |
 | `GET /countries?q=&region=` | Search countries, optionally by WHO region code (e.g. `AMR`) |
 | `GET /observations?indicator=&country=&dimension=&from_year=&to_year=&limit=&offset=` | Observations with country and region names. `country` can be repeated. `limit` is at most 5000 |
@@ -142,7 +143,7 @@ curl "http://127.0.0.1:8000/indicators?q=malaria"
 curl "http://127.0.0.1:8000/observations?indicator=MALARIA_EST_CASES&country=BRA&country=IND&from_year=2020"
 ```
 
-The API connects with a read-only session setting, so it cannot write. It needs the ETL tables, and the names in `/observations` need `countries` (run `--refresh-reference countries`). Without the schema it returns `503`.
+The API connects with a read-only session setting, so it cannot write. Use `/readyz` for readiness checks: it returns `503` until the ETL has created the tables. The names in `/observations` need `countries` (run `--refresh-reference countries`).
 
 Run it locally without Docker (needs `DATABASE_URL`):
 
