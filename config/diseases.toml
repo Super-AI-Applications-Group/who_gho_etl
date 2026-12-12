@@ -18,3 +18,33 @@ indicators = [
     "MALARIA_EST_CASES",     # Estimated number of malaria cases
     "MALARIA_EST_DEATHS",    # Estimated number of malaria deaths
 ]
+
+[diseases.tuberculosis]
+indicators = [
+    "MDG_0000000020", # Incidence of tuberculosis (per 100 000 population per year)
+    "TB_tot_newrel",  # Tuberculosis - new and relapse cases
+]
+
+[diseases.cholera]
+indicators = [
+    "CHOLERA_0000000001", # Number of reported cases of cholera
+    "CHOLERA_0000000002", # Number of reported deaths from cholera
+]
+
+[diseases.hepatitis]
+indicators = [
+    "HEPATITIS_HBV_LIVINGWITH_NUM",      # People living with chronic hepatitis B (number)
+    "HEPATITIS_HCV_INFECTIONS_NEW_NUM",  # New chronic hepatitis C infections (number)
+]
+
+[diseases.leprosy]
+indicators = [
+    "NTD_LEPR3", # Leprosy - number of cases registered for treatment
+]
+
+[diseases.vaccine_coverage]
+indicators = [
+    "VACCINECOVERAGE_DTP1", # DTP first-dose immunization coverage (%)
+    "VACCINECOVERAGE_IPV1", # Inactivated polio first-dose immunization coverage (%)
+    "MCV2",                 # Measles-containing-vaccine second-dose coverage (%)
+]

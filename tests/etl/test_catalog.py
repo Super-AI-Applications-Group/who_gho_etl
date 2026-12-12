@@ -30,4 +30,13 @@ def test_rejects_disease_without_indicator_list(tmp_path: Path):
 
 def test_shipped_catalog_is_valid():
     catalog = load_catalog(Path("config/diseases.toml"))
-    assert set(catalog) == {"hiv", "malaria"}
+    assert set(catalog) == {
+        "hiv",
+        "malaria",
+        "tuberculosis",
+        "cholera",
+        "hepatitis",
+        "leprosy",
+        "vaccine_coverage",
+    }
+    assert all(catalog.values())
