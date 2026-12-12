@@ -1,60 +1,145 @@
 # who_gho_etl
 
-ETL pipeline that extracts infectious-disease data from the World Health Organization's Global Health Observatory (GHO) OData API, transforms it, and loads it into a database.
+ETL pipeline that extracts infectious-disease data from the World Health Organization's Global Health Observatory (GHO) OData API, transforms it, and loads it into PostgreSQL.
 
-- **Data source:** WHO GHO OData API — <https://who.int/data/gho/info/gho-odata-api> (base URL `https://ghoapi.azureedge.net/api`)
-- **Access:** public, no API key or login required.
-- **Initial scope (v0.1):** HIV and malaria indicators (see the issue for the full list).
-- **Refresh cadence:** the pipeline runs several times a day on a recurring schedule, to pick up new releases from the source.
+- **Data source:** WHO GHO OData API, base URL `https://ghoapi.azureedge.net/api` (see [who.int/data/gho/info/gho-odata-api](https://who.int/data/gho/info/gho-odata-api)).
+- **Access:** public. No API key or login.
+- **Diseases:** defined in [`config/diseases.toml`](config/diseases.toml). Today: HIV, malaria, tuberculosis, cholera, hepatitis, leprosy and vaccine coverage (DTP, polio, measles).
+- **Scheduling:** not yet. Each run is manual for now; a recurring run is tracked in [#17](https://github.com/Super-AI-Applications-Group/who_gho_etl/issues/17).
 
-## Overview
+## Quick start (Docker)
 
-The pipeline follows the classic Extract → Transform → Load flow:
-
-1. **Extract** — read indicators and their country-year observations from the GHO OData API, using `$filter`, `$top` and `$skip` for paging.
-2. **Transform** — keep `NumericValue` as the numeric value, store the original `Value` text (it may contain ranges such as `580 [<500 - 660]`), and handle missing values.
-3. **Load** — upsert the observations into the target database, so re-runs do not duplicate rows.
-
-The base URL is set in configuration, not hardcoded, because the GHO host may change.
-
-## Tech stack
-
-- **Language:** Python
-- **Package manager:** [uv](https://docs.astral.sh/uv/)
-- **Linting / formatting:** [ruff](https://docs.astral.sh/ruff/)
-- **Type checking:** [ty](https://docs.astral.sh/ty/)
-- **Deployment:** Docker Compose, with a multi-stage Dockerfile (build stage with the full toolchain, slim runtime stage with only what the pipeline needs, to keep the final image small)
-
-## Deployment
-
-The project is deployed with Docker Compose:
+You need Docker with Compose.
 
 ```bash
-docker compose up -d --build
+cp .env.example .env          # then set a password in POSTGRES_PASSWORD
+docker compose up --build     # starts PostgreSQL, waits until it is healthy, runs the ETL for all diseases
 ```
 
-The `Dockerfile` uses two build stages:
+The ETL exits when it finishes. PostgreSQL keeps running; stop everything with `docker compose down`. Data is kept in the `pgdata` volume, so `docker compose down` does not delete it (`docker compose down -v` does).
 
-1. **Builder** — installs dependencies with uv and builds the project.
-2. **Runtime** — copies only the resulting virtual environment and application code into a slim base image.
-
-## Development
-
-Requirements: Python and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+To load only some diseases:
 
 ```bash
-uv sync            # install dependencies
-uv run ruff check  # lint
-uv run ruff format # format
-uv run ty check    # type check
+docker compose run --rm etl hiv
+docker compose run --rm etl hiv malaria
 ```
+
+## Checking that it works
+
+**1. Did the run succeed?** The last lines of the ETL log show a summary:
+
+```bash
+docker compose logs etl
+# records read: 27061, observations loaded: 27061, indicators ok: 8, failed: 0
+```
+
+The exit code is `0` when every indicator loads, and `1` if any indicator fails (the failed indicator is printed to stderr).
+
+**2. Are the rows in the database?** Open a `psql` shell inside the database container:
+
+```bash
+docker compose exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+```
+
+Or run one query directly (`gho` is the default user and database name from `.env.example`):
+
+```bash
+docker compose exec -T postgres psql -U gho -d gho -c "SELECT indicator_code, COUNT(*) FROM observations GROUP BY 1 ORDER BY 1;"
+```
+
+Example: new HIV infections in Uruguay, by year:
+
+```sql
+SELECT year, numeric_value, value_text
+FROM observations
+WHERE indicator_code = 'HIV_0000000026' AND country_code = 'URY'
+ORDER BY year;
+```
+
+**3. Connect with a GUI client** (DBeaver, TablePlus, etc.). PostgreSQL is published on `127.0.0.1` only:
+
+| Setting  | Value       |
+|----------|-------------|
+| Host     | `localhost` |
+| Port     | `5432`      |
+| Database | value of `POSTGRES_DB` |
+| User     | value of `POSTGRES_USER` |
+| Password | value of `POSTGRES_PASSWORD` |
+
+**4. Run the tests** against a separate test database, never the one with real data (the integration tests drop the `observations` table):
+
+```bash
+docker compose exec postgres createdb -U gho gho_test
+TEST_DATABASE_URL=postgresql://gho:<POSTGRES_PASSWORD>@localhost:5432/gho_test uv run pytest
+```
+
+Without `TEST_DATABASE_URL`, the database tests are skipped and everything else runs.
+
+## Configuration
+
+Settings come from environment variables. Docker Compose reads them from `.env`.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `POSTGRES_USER` | yes (Docker) | `gho` in `.env.example` | Database user |
+| `POSTGRES_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Database password. Use letters and digits only: it is put inside a URL. |
+| `POSTGRES_DB` | yes (Docker) | `gho` in `.env.example` | Database name |
+| `DATABASE_URL` | yes (local runs) | none | Full connection string, e.g. `postgresql://gho:pw@localhost:5432/gho`. Compose builds it from the `POSTGRES_*` variables. |
+| `GHO_BASE_URL` | no | `https://ghoapi.azureedge.net/api` | GHO API base URL |
+| `ETL_PAGE_SIZE` | no | `500` | Rows requested per API page |
+| `ETL_CATALOG_PATH` | no | `config/diseases.toml` | Disease catalog file |
+| `TEST_DATABASE_URL` | no | none | Enables the database tests. Must point to a test database. |
+
+Never commit `.env`. It is git-ignored; `.env.example` is the template.
+
+## Adding a disease
+
+Add a table to [`config/diseases.toml`](config/diseases.toml) with the GHO indicator codes:
+
+```toml
+[diseases.measles]
+indicators = ["MEASLES_0000000001"]  # example code, check the real one first
+```
+
+To find codes, list the indicators: `https://ghoapi.azureedge.net/api/Indicator`. Check a code before adding it: `https://ghoapi.azureedge.net/api/<CODE>?$top=1` must return rows. No code change is needed.
+
+## Local development (without Docker)
+
+Requirements: Python 3.13, [uv](https://docs.astral.sh/uv/getting-started/installation/), and a PostgreSQL you can reach (the Compose `postgres` service works: `docker compose up -d postgres`).
+
+```bash
+uv sync                                          # install dependencies
+export DATABASE_URL=postgresql://gho:<POSTGRES_PASSWORD>@localhost:5432/gho
+uv run python -m src.etl hiv                     # or no argument for all diseases
+uv run ruff check && uv run ruff format --check  # lint
+uv run ty check                                  # type check
+uv run pytest                                    # tests
+```
+
+## Architecture
+
+The pipeline follows Extract → Transform → Load. Each stage is behind a small interface, so a source, a transform or a target can be replaced without touching the others.
+
+| Module | Role |
+|---|---|
+| `src/etl/http.py` | JSON over HTTP with retries and backoff (standard library only) |
+| `src/etl/extract.py` | `GhoExtractor`: pages through `$top`/`$skip` for each indicator |
+| `src/etl/transform.py` | `GhoTransformer`: GHO row → `Observation`. Keeps `NumericValue` and the original `Value` text. |
+| `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension) |
+| `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run |
+| `src/etl/catalog.py` | Reads `config/diseases.toml` |
+| `src/etl/config.py` | Settings from environment variables |
+| `src/etl/__main__.py` | Command-line entry point |
+
+Data model: one table, `observations`, with the primary key `(indicator_code, country_code, year, dimension)`. `numeric_value` may be `NULL` when GHO has no number; `value_text` keeps GHO's text (it can include ranges such as `580 [<500 - 660]`).
 
 ## Contributing and branch protection
 
 Two long-lived branches, both protected by repository rulesets:
 
-- **`dev`** — integration branch. All feature work is merged here first.
-- **`main`** — stable branch. Only receives finished work, promoted from `dev`.
+- **`dev`**: integration branch. All feature work is merged here first.
+- **`main`**: stable branch. Only receives finished work, promoted from `dev`.
 
 Rules on both branches:
 
