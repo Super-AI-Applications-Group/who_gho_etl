@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-    python -m src.etl [disease ...]                       load observations
+    python -m src.etl [--full] [disease ...]              load observations
     python -m src.etl --refresh-reference countries       load a reference table
 
 With no disease arguments every disease in the catalog is processed.
@@ -11,13 +11,14 @@ every that many hours (see ``src.etl.schedule``). Otherwise it runs once.
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from src.etl.catalog import load_catalog
 from src.etl.config import Settings
 from src.etl.extract import ExtractError, GhoExtractor
 from src.etl.http import UrllibJsonFetcher
 from src.etl.load import PostgresLoader, PostgresReferenceLoader
-from src.etl.pipeline import Pipeline
+from src.etl.pipeline import Pipeline, since_year
 from src.etl.reference import (
     GhoReferenceSource,
     refresh_countries,
@@ -29,13 +30,22 @@ from src.etl.transform import GhoTransformer
 REFERENCE_TABLES = ("countries", "indicators")
 
 
-def run_etl(settings: Settings, diseases: Sequence[str]) -> int:
-    """One pass over ``diseases``. Returns 1 if any indicator failed, else 0."""
+def run_etl(settings: Settings, diseases: Sequence[str], *, full: bool = False) -> int:
+    """One pass over ``diseases``. Returns 1 if any indicator failed, else 0.
+
+    Indicators that loaded in an earlier run only re-fetch the refresh window
+    (``ETL_REFRESH_YEARS``). New indicators, or every indicator with ``full``, load completely.
+    """
     catalog = load_catalog(settings.catalog_path)
     indicators = list(dict.fromkeys(code for d in diseases for code in catalog[d]))
 
     loader = PostgresLoader(settings.database_url)
     try:
+        loaded = set() if full else loader.loaded_indicators()
+        window_start = since_year(settings.refresh_years, datetime.now(UTC).year)
+        since = {code: window_start for code in indicators if code in loaded}
+
+        started = datetime.now(UTC)
         pipeline = Pipeline(
             extractor=GhoExtractor(
                 UrllibJsonFetcher(), settings.base_url, settings.page_size
@@ -43,13 +53,16 @@ def run_etl(settings: Settings, diseases: Sequence[str]) -> int:
             transformer=GhoTransformer(),
             loader=loader,
         )
-        stats = pipeline.run(indicators)
+        stats = pipeline.run(indicators, since)
+        status = "partial" if stats.indicators_failed else "ok"
+        loader.record_run(started, datetime.now(UTC), status, stats.indicators_ok)
     finally:
         loader.close()
 
     print(
         f"records read: {stats.records_read}, observations loaded: {stats.observations_loaded}, "
-        f"indicators ok: {len(stats.indicators_ok)}, failed: {len(stats.indicators_failed)}"
+        f"indicators ok: {len(stats.indicators_ok)}, failed: {len(stats.indicators_failed)}, "
+        f"incremental: {len(since)}, full: {len(indicators) - len(since)}"
     )
     for indicator, reason in stats.indicators_failed.items():
         print(f"FAILED {indicator}: {reason}", file=sys.stderr)
@@ -82,6 +95,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "diseases", nargs="*", help="disease names from the catalog (default: all)"
     )
     parser.add_argument(
+        "--full",
+        action="store_true",
+        help="reload every year of every indicator instead of the refresh window",
+    )
+    parser.add_argument(
         "--refresh-reference",
         choices=REFERENCE_TABLES,
         help="load a reference table instead of observations",
@@ -106,7 +124,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_etl(settings, diseases)
 
     print(f"scheduled: every {settings.interval_hours:g} hour(s)")
-    run_every(lambda: run_etl(settings, diseases), settings.interval_hours)
+    run_every(
+        lambda: run_etl(settings, diseases, full=args.full), settings.interval_hours
+    )
     return 0  # unreachable in practice: the schedule loops until the container stops
 
 

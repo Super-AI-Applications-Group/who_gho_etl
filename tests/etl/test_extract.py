@@ -62,3 +62,16 @@ def test_unexpected_payload_shape_is_rejected():
 def test_page_size_must_be_positive():
     with pytest.raises(ValueError):
         GhoExtractor(FakeFetcher([]), "https://api.test", page_size=0)
+
+
+def test_since_year_adds_timedim_filter_on_every_page():
+    rows: list[GhoRecord] = [{"SpatialDim": "A", "TimeDim": 2025}] * 3
+    fetcher = FakeFetcher(rows)
+    list(GhoExtractor(fetcher, "https://api.test", page_size=2).extract("IND", 2024))
+    assert [call[1]["$filter"] for call in fetcher.calls] == ["TimeDim ge 2024"] * 2
+
+
+def test_without_since_year_there_is_no_filter():
+    fetcher = FakeFetcher([])
+    list(GhoExtractor(fetcher, "https://api.test").extract("IND"))
+    assert all("$filter" not in call[1] for call in fetcher.calls)
