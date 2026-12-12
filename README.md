@@ -151,6 +151,25 @@ Run it locally without Docker (needs `DATABASE_URL`):
 uv run uvicorn src.api.app:create_app --factory --port 8000
 ```
 
+## Dashboard (Grafana)
+
+With `docker compose up`, Grafana runs on `http://127.0.0.1:3000`. Log in as `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env`. The dashboard **WHO GHO indicators** is provisioned, so there is nothing to set up.
+
+- **Indicator**: pick one (archived indicators are hidden).
+- **Countries**: one or more, or all.
+- **From year / To year**: free text, used by every panel.
+- Panels: value over time per country, latest value per country, and the raw observations table.
+
+Grafana reads PostgreSQL through the `grafana_ro` role, which can only `SELECT`. The role is created by `postgres/init/10-grafana-readonly.sh`, which runs when the database volume is first created. For a volume that already exists, run it once:
+
+```bash
+docker compose exec postgres sh /docker-entrypoint-initdb.d/10-grafana-readonly.sh
+```
+
+The script is safe to run again. Set `GRAFANA_DB_USER` and `GRAFANA_DB_PASSWORD` in `.env`.
+
+Not included yet: a world map panel.
+
 ## Reference tables
 
 Lookup tables come from the GHO dimensions. They are separate from the observations load, and each refresh upserts by code:
