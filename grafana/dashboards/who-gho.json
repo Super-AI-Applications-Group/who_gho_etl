@@ -23,12 +23,7 @@
           "type": "grafana-postgresql-datasource",
           "uid": "who-gho-postgres"
         },
-        "query": {
-          "rawSql": "SELECT i.code AS __value, i.code || ' - ' || i.name AS __text FROM indicators i WHERE NOT i.archived AND i.code IN (SELECT DISTINCT indicator_code FROM observations) ORDER BY i.code",
-          "format": "table",
-          "editorMode": "code",
-          "rawQuery": true
-        },
+        "query": "SELECT i.code AS __value, i.code || ' - ' || i.name AS __text FROM indicators i WHERE NOT i.archived AND i.code IN (SELECT DISTINCT indicator_code FROM observations) ORDER BY i.code",
         "definition": "SELECT i.code AS __value, i.code || ' - ' || i.name AS __text FROM indicators i WHERE NOT i.archived AND i.code IN (SELECT DISTINCT indicator_code FROM observations) ORDER BY i.code",
         "refresh": 1,
         "sort": 1,
@@ -48,12 +43,7 @@
           "type": "grafana-postgresql-datasource",
           "uid": "who-gho-postgres"
         },
-        "query": {
-          "rawSql": "SELECT DISTINCT CASE WHEN dimension = '' THEN 'plain' ELSE dimension END AS __value, CASE WHEN dimension = '' THEN 'no breakdown' ELSE dimension END AS __text FROM observations WHERE indicator_code = '$indicator' ORDER BY 1",
-          "format": "table",
-          "editorMode": "code",
-          "rawQuery": true
-        },
+        "query": "SELECT DISTINCT CASE WHEN dimension = '' THEN 'plain' ELSE dimension END AS __value, CASE WHEN dimension = '' THEN 'no breakdown' ELSE dimension END AS __text FROM observations WHERE indicator_code = '$indicator' ORDER BY 1",
         "definition": "SELECT DISTINCT CASE WHEN dimension = '' THEN 'plain' ELSE dimension END AS __value, CASE WHEN dimension = '' THEN 'no breakdown' ELSE dimension END AS __text FROM observations WHERE indicator_code = '$indicator' ORDER BY 1",
         "refresh": 1,
         "sort": 1,
@@ -73,12 +63,7 @@
           "type": "grafana-postgresql-datasource",
           "uid": "who-gho-postgres"
         },
-        "query": {
-          "rawSql": "SELECT code AS __value, name AS __text FROM countries ORDER BY name",
-          "format": "table",
-          "editorMode": "code",
-          "rawQuery": true
-        },
+        "query": "SELECT code AS __value, name AS __text FROM countries ORDER BY name",
         "definition": "SELECT code AS __value, name AS __text FROM countries ORDER BY name",
         "refresh": 1,
         "sort": 1,
