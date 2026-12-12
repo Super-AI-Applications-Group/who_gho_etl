@@ -24,8 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.13-alpine AS runtime
 
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1 \
-    ETL_DB_PATH=/app/data/gho.sqlite3
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
