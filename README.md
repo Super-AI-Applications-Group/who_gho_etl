@@ -124,7 +124,7 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 | `GRAFANA_ADMIN_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password for the Grafana `admin` user |
 | `GRAFANA_DB_USER` | yes (Docker) | `grafana_ro` in `.env.example` | Read-only PostgreSQL role used by Grafana |
 | `GRAFANA_DB_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password of the read-only role. Letters and digits only. |
-| `TEST_DATABASE_URL` | no | none | Enables the database tests. Must point to a test database. |
+| `TEST_DATABASE_URL` | no | none | Enables the database tests. The database name must end in `_test`; the tests refuse any other name because they drop tables. |
 
 Never commit `.env`. It is git-ignored; `.env.example` is the template.
 
