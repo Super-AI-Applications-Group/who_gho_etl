@@ -1,4 +1,5 @@
 import email.message
+import http.client
 import io
 import json
 import urllib.error
@@ -61,3 +62,16 @@ def test_query_params_are_encoded(monkeypatch: pytest.MonkeyPatch):
     params: Mapping[str, str] = {"$top": "500", "$skip": "1000"}
     UrllibJsonFetcher().get_json("http://x/IND", params)
     assert calls == ["http://x/IND?%24top=500&%24skip=1000"]
+
+
+def test_truncated_body_is_retried(monkeypatch: pytest.MonkeyPatch):
+    # GHO sometimes cuts a page short; http.client raises IncompleteRead, which is
+    # not an OSError, so it used to escape and fail the whole run.
+    truncated = http.client.IncompleteRead(b"[{", 170000)
+    urlopen, calls = _fake_urlopen([truncated, {"value": []}])
+    sleeps: list[float] = []
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    fetcher = UrllibJsonFetcher(retries=3, backoff=0.5, sleep=sleeps.append)
+    assert fetcher.get_json("http://x/IND", {}) == {"value": []}
+    assert len(calls) == 2
+    assert sleeps == [0.5]
