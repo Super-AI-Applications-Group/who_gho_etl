@@ -18,3 +18,22 @@ def test_unknown_reference_table_is_rejected_by_argparse():
     with pytest.raises(SystemExit) as exc:
         main(["--refresh-reference", "planets"])
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("argv", "interval", "expected"),
+    [
+        (["--full"], "0", True),  # one-off run
+        (["--full"], "12", True),  # scheduled run
+        ([], "0", False),
+    ],
+)
+def test_full_flag_reaches_run_etl(monkeypatch, argv, interval, expected):
+    import src.etl.__main__ as cli
+
+    calls = []
+    monkeypatch.setenv("ETL_INTERVAL_HOURS", interval)
+    monkeypatch.setattr(cli, "run_etl", lambda *a, full=False: calls.append(full) or 0)
+    monkeypatch.setattr(cli, "run_every", lambda fn, hours, **kw: fn())
+    main(argv)
+    assert calls == [expected]
