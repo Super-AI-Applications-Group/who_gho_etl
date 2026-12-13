@@ -122,7 +122,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT make_timestamp(o.year, 1, 1, 0, 0, 0) AS time,\n       coalesce(c.name, o.country_code) AS metric,\n       o.numeric_value AS value\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code IN (${countries:sqlstring}) AND o.year BETWEEN $from_year AND $to_year\nORDER BY 1",
+          "rawSql": "SELECT make_timestamp(o.year, 1, 1, 0, 0, 0) AS time,\n       coalesce(c.name, o.country_code) AS metric,\n       o.numeric_value AS value\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code = ANY(string_to_array('${countries:csv}', ',')) AND o.year BETWEEN $from_year AND $to_year\nORDER BY 1",
           "refId": "A"
         }
       ],
@@ -165,7 +165,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT DISTINCT ON (o.country_code)\n       coalesce(c.name, o.country_code) AS country, o.year, o.numeric_value AS value\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code IN (${countries:sqlstring}) AND o.year BETWEEN $from_year AND $to_year AND o.numeric_value IS NOT NULL\nORDER BY o.country_code, o.year DESC",
+          "rawSql": "SELECT DISTINCT ON (o.country_code)\n       coalesce(c.name, o.country_code) AS country, o.year, o.numeric_value AS value\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code = ANY(string_to_array('${countries:csv}', ',')) AND o.year BETWEEN $from_year AND $to_year AND o.numeric_value IS NOT NULL\nORDER BY o.country_code, o.year DESC",
           "refId": "A"
         }
       ],
@@ -204,7 +204,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT o.year, o.country_code, c.name AS country, c.region_name AS region,\n       o.numeric_value AS value, o.value_text, o.low, o.high\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code IN (${countries:sqlstring}) AND o.year BETWEEN $from_year AND $to_year\nORDER BY o.year DESC, country\nLIMIT 5000",
+          "rawSql": "SELECT o.year, o.country_code, c.name AS country, c.region_name AS region,\n       o.numeric_value AS value, o.value_text, o.low, o.high\nFROM observations o\nLEFT JOIN countries c ON c.code = o.country_code\nWHERE o.indicator_code = '$indicator' AND CASE WHEN o.dimension = '' THEN 'plain' ELSE o.dimension END = '$dimension' AND o.country_code = ANY(string_to_array('${countries:csv}', ',')) AND o.year BETWEEN $from_year AND $to_year\nORDER BY o.year DESC, country\nLIMIT 5000",
           "refId": "A"
         }
       ],
