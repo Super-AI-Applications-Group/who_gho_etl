@@ -63,7 +63,7 @@
           "type": "grafana-postgresql-datasource",
           "uid": "who-gho-postgres"
         },
-        "query": "SELECT code AS __value, name AS __text FROM countries ORDER BY name",
+        "query": "SELECT code AS __value, name AS __text FROM countries WHERE code IN (SELECT DISTINCT country_code FROM observations WHERE spatial_type = 'COUNTRY') ORDER BY name",
         "definition": "SELECT code AS __value, name AS __text FROM countries ORDER BY name",
         "refresh": 1,
         "sort": 1,
