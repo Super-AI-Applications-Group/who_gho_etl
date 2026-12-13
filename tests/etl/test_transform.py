@@ -46,3 +46,55 @@ def test_skips_records_without_country_year_or_indicator():
     assert transformer.transform({"IndicatorCode": "X", "TimeDim": 2020}) is None
     assert transformer.transform({"IndicatorCode": "X", "SpatialDim": "ESP"}) is None
     assert transformer.transform({"SpatialDim": "ESP", "TimeDim": 2020}) is None
+
+
+def test_keeps_provenance_fields():
+    record: GhoRecord = {
+        "IndicatorCode": "HEPATITIS_HCV_INFECTIONS_NEW_NUM",
+        "SpatialDim": "AFR",
+        "SpatialDimType": "REGION",
+        "TimeDim": 2015,
+        "Dim1Type": "DATANATURE",
+        "Dim1": "DATANATURE_MODELLED",
+        "DataSourceDim": "DATASOURCE_GLOBAL_HEPA_REPORT_2026",
+        "NumericValue": 199914.0,
+        "Value": "199 914 [108 551-322 931]",
+        "Comments": "Source: WHO modelled estimates",
+        "Date": "2026-10-06T17:21:51.29+02:00",
+    }
+    observation = GhoTransformer().transform(record)
+    assert observation is not None
+    assert observation.dimension_type == "DATANATURE"
+    assert observation.spatial_type == "REGION"
+    assert observation.data_source == "DATASOURCE_GLOBAL_HEPA_REPORT_2026"
+    assert observation.comments == "Source: WHO modelled estimates"
+    assert observation.source_updated is not None
+    assert observation.source_updated.year == 2026
+
+
+def test_second_breakdown_is_kept_so_rows_do_not_collide():
+    record: GhoRecord = {
+        "IndicatorCode": "X",
+        "SpatialDim": "URY",
+        "TimeDim": 2020,
+        "Dim1Type": "SEX",
+        "Dim1": "SEX_MLE",
+        "Dim2Type": "AGEGROUP",
+        "Dim2": "AGEGROUP_YEARS15-24",
+        "Dim3": None,
+    }
+    observation = GhoTransformer().transform(record)
+    assert observation is not None
+    assert observation.dimension == "SEX_MLE/AGEGROUP_YEARS15-24"
+    assert observation.dimension_type == "SEX/AGEGROUP"
+
+
+def test_missing_provenance_is_none():
+    observation = GhoTransformer().transform(
+        {"IndicatorCode": "X", "SpatialDim": "URY", "TimeDim": 2020}
+    )
+    assert observation is not None
+    assert observation.dimension_type is None
+    assert observation.data_source is None
+    assert observation.comments is None
+    assert observation.source_updated is None

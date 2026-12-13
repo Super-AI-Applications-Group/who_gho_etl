@@ -49,7 +49,7 @@ Re-downloading everything every run is slow and mostly pointless, because old ye
 - Every run is recorded in the `load_runs` table (`started_at`, `finished_at`, `status`, and the indicators that loaded). An indicator counts as loaded once it appears there.
 - `--full` reloads every year of every indicator, for example after a change to the data model:
   ```bash
-  docker compose run --rm etl --full
+  docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl --full
   ```
   With `--full` set on a scheduled run, every scheduled run is full.
 
@@ -236,6 +236,9 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 Data model:
 
 - `observations`, primary key `(indicator_code, country_code, year, dimension)`. `numeric_value` may be `NULL` when GHO has no number; `value_text` keeps GHO's text (it can include ranges such as `580 [<500 - 660]`).
+  - `dimension` joins GHO's `Dim1`, `Dim2` and `Dim3` with `/`, so two breakdowns never overwrite each other. `dimension_type` names them in the same order (for example `SEX/AGEGROUP`).
+  - Provenance: `spatial_type` (`COUNTRY`, `REGION`, `GLOBAL`, ...) tells country rows from region and group rows; `data_source`, `comments` and `source_updated` (GHO's `Date`) say where a value comes from and when it was last changed.
+  - Columns added after the first release are empty until a full load: run `docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl --full` once.
 - `countries(code, name, region_code, region_name)` and `indicators(code, name, language, archived)`, from the reference refresh.
 - `load_runs(id, started_at, finished_at, status, indicators)`: one row per ETL run. Incremental loads read it to know which indicators already loaded.
 

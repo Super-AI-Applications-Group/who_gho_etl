@@ -1,14 +1,17 @@
 """Core data type shared by every ETL stage."""
 
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True, slots=True)
 class Observation:
     """One indicator value for one country and year.
 
-    ``dimension`` holds the indicator's first breakdown (for example sex or
-    age group), or an empty string when the indicator has none.
+    ``dimension`` holds the breakdown values (for example sex or age group),
+    joined with ``/`` when there is more than one, or an empty string when the
+    indicator has none. ``dimension_type`` names those breakdowns in the same
+    order. The last fields are provenance and are optional.
     """
 
     indicator_code: str
@@ -19,6 +22,11 @@ class Observation:
     value_text: str | None
     low: float | None
     high: float | None
+    dimension_type: str | None = None
+    spatial_type: str | None = None  # COUNTRY, REGION, GLOBAL, ...
+    data_source: str | None = None
+    comments: str | None = None
+    source_updated: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
