@@ -1,5 +1,6 @@
 """JSON over HTTP with retries, using only the standard library."""
 
+import http.client
 import json
 import time
 import urllib.error
@@ -20,8 +21,9 @@ class JsonFetcher(Protocol):
 class UrllibJsonFetcher:
     """GET a URL and decode the JSON body, retrying transient failures.
 
-    Retries cover network errors, HTTP 429 and HTTP 5xx, with exponential
-    backoff. Other HTTP errors (for example 404) fail immediately.
+    Retries cover network errors (including a body cut short mid-transfer),
+    HTTP 429 and HTTP 5xx, with exponential backoff. Other HTTP errors (for
+    example 404) fail immediately.
     """
 
     def __init__(
@@ -50,7 +52,7 @@ class UrllibJsonFetcher:
                 retryable = exc.code == 429 or exc.code >= 500
                 if not retryable or attempt >= self._retries:
                     raise FetchError(f"HTTP {exc.code} for {full_url}") from exc
-            except (urllib.error.URLError, TimeoutError) as exc:
+            except (OSError, http.client.HTTPException) as exc:
                 if attempt >= self._retries:
                     raise FetchError(f"network error for {full_url}: {exc}") from exc
             except json.JSONDecodeError as exc:
