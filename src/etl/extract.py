@@ -15,12 +15,21 @@ class GhoRecord(TypedDict, total=False):
 
     IndicatorCode: str
     SpatialDim: str | None
+    SpatialDimType: str | None
     TimeDim: int | None
     Dim1: str | None
+    Dim1Type: str | None
+    Dim2: str | None
+    Dim2Type: str | None
+    Dim3: str | None
+    Dim3Type: str | None
+    DataSourceDim: str | None
     NumericValue: float | None
     Value: str | None
     Low: float | None
     High: float | None
+    Comments: str | None
+    Date: str | None
 
 
 class Extractor(Protocol):

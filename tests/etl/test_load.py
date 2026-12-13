@@ -7,6 +7,7 @@ never point this at a database with real data.
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import LiteralString
 
 import psycopg
@@ -121,3 +122,54 @@ def test_run_log_reports_indicators_that_loaded():
         assert loader.loaded_indicators() == {"A", "B", "C"}
     finally:
         loader.close()
+
+
+def test_upgrades_existing_table_and_stores_provenance():
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS observations")
+        # The table as it was before the provenance columns existed.
+        conn.execute(
+            """
+            CREATE TABLE observations (
+                indicator_code TEXT NOT NULL, country_code TEXT NOT NULL,
+                year INTEGER NOT NULL, dimension TEXT NOT NULL DEFAULT '',
+                numeric_value DOUBLE PRECISION, value_text TEXT,
+                low DOUBLE PRECISION, high DOUBLE PRECISION,
+                PRIMARY KEY (indicator_code, country_code, year, dimension))
+            """
+        )
+    stamp = datetime(2026, 10, 6, 15, 21, 51, tzinfo=UTC)
+    observation = Observation(
+        "HIV_0000000026",
+        "URY",
+        2020,
+        "SEX_MLE/AGEGROUP_15",
+        1.0,
+        "1",
+        None,
+        None,
+        dimension_type="SEX/AGEGROUP",
+        spatial_type="COUNTRY",
+        data_source="DATASOURCE_X",
+        comments="note",
+        source_updated=stamp,
+    )
+    loader = PostgresLoader(TEST_URL)
+    try:
+        loader.load([observation])
+    finally:
+        loader.close()
+    rows = _rows(
+        "SELECT dimension, dimension_type, spatial_type, data_source, comments, "
+        "source_updated FROM observations"
+    )
+    assert rows == [
+        (
+            "SEX_MLE/AGEGROUP_15",
+            "SEX/AGEGROUP",
+            "COUNTRY",
+            "DATASOURCE_X",
+            "note",
+            stamp,
+        )
+    ]

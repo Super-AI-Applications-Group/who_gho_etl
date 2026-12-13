@@ -34,19 +34,30 @@ class PostgresLoader:
             low            DOUBLE PRECISION,
             high           DOUBLE PRECISION,
             PRIMARY KEY (indicator_code, country_code, year, dimension)
-        )
+        );
+        ALTER TABLE observations ADD COLUMN IF NOT EXISTS dimension_type TEXT;
+        ALTER TABLE observations ADD COLUMN IF NOT EXISTS spatial_type TEXT;
+        ALTER TABLE observations ADD COLUMN IF NOT EXISTS data_source TEXT;
+        ALTER TABLE observations ADD COLUMN IF NOT EXISTS comments TEXT;
+        ALTER TABLE observations ADD COLUMN IF NOT EXISTS source_updated TIMESTAMPTZ
     """
 
     _UPSERT: LiteralString = """
         INSERT INTO observations
             (indicator_code, country_code, year, dimension,
-             numeric_value, value_text, low, high)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+             numeric_value, value_text, low, high,
+             dimension_type, spatial_type, data_source, comments, source_updated)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (indicator_code, country_code, year, dimension) DO UPDATE SET
-            numeric_value = EXCLUDED.numeric_value,
-            value_text    = EXCLUDED.value_text,
-            low           = EXCLUDED.low,
-            high          = EXCLUDED.high
+            numeric_value  = EXCLUDED.numeric_value,
+            value_text     = EXCLUDED.value_text,
+            low            = EXCLUDED.low,
+            high           = EXCLUDED.high,
+            dimension_type = EXCLUDED.dimension_type,
+            spatial_type   = EXCLUDED.spatial_type,
+            data_source    = EXCLUDED.data_source,
+            comments       = EXCLUDED.comments,
+            source_updated = EXCLUDED.source_updated
     """
 
     RUNS_SCHEMA: LiteralString = """
@@ -102,6 +113,11 @@ class PostgresLoader:
                 o.value_text,
                 o.low,
                 o.high,
+                o.dimension_type,
+                o.spatial_type,
+                o.data_source,
+                o.comments,
+                o.source_updated,
             )
             for o in observations
         ]
