@@ -162,7 +162,7 @@ The dashboard **WHO GHO indicators** is provisioned, so there is nothing to set 
 
 - **Indicator**: the 18 catalog indicators that have data. The dashboard opens on `MALARIA_EST_CASES`.
 - **Breakdown**: some indicators are split by a dimension, for example `DATANATURE_COUNTRYREPORTED` (reported by the country) or `DATANATURE_MODELLED` (WHO estimate). Pick one; `no breakdown` is used for most indicators.
-- **Countries**: one or more, or all.
+- **Countries**: one or more, or all. The list has only countries with values for the indicator's data; WHO regions and income groups are not in it.
 - **From year / To year**: free text, used by every panel.
 - Panels: value over time per country, latest value per country, and the raw observations table.
 
