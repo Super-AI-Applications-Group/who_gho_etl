@@ -121,7 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     if settings.interval_hours is None:
-        return run_etl(settings, diseases)
+        return run_etl(settings, diseases, full=args.full)
 
     print(f"scheduled: every {settings.interval_hours:g} hour(s)")
     run_every(
