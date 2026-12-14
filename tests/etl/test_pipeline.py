@@ -47,7 +47,7 @@ def _record(indicator: str, year: int) -> GhoRecord:
 
 
 def test_loads_all_indicators_in_batches():
-    data = {"A": [_record("A", y) for y in range(5)], "B": [_record("B", 2000)]}
+    data = {"A": [_record("A", 2000 + y) for y in range(5)], "B": [_record("B", 2000)]}
     loader = FakeLoader()
     stats = Pipeline(FakeExtractor(data), GhoTransformer(), loader, batch_size=2).run(
         ["A", "B"]
@@ -89,3 +89,21 @@ def test_since_years_are_passed_per_indicator_and_missing_means_full():
 def test_since_year_window_counts_current_year_and_previous_ones():
     assert since_year(3, 2026) == 2024
     assert since_year(1, 2026) == 2026
+
+
+def test_rejected_records_are_counted_by_reason():
+    data: dict[str, list[GhoRecord]] = {
+        "A": [
+            _record("A", 2000),
+            {"IndicatorCode": "A", "SpatialDim": "URY", "TimeDim": 1800},
+            {"IndicatorCode": "A", "SpatialDim": None, "TimeDim": 2000},
+            {"IndicatorCode": "A", "SpatialDim": None, "TimeDim": 2001},
+        ]
+    }
+    stats = Pipeline(FakeExtractor(data), GhoTransformer(), FakeLoader()).run(["A"])
+    assert stats.records_read == 4
+    assert stats.observations_loaded == 1
+    assert stats.rejected == {
+        "year out of range": 1,
+        "missing indicator or country": 2,
+    }
