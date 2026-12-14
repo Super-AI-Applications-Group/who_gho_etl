@@ -33,7 +33,26 @@ def test_full_flag_reaches_run_etl(monkeypatch, argv, interval, expected):
 
     calls = []
     monkeypatch.setenv("ETL_INTERVAL_HOURS", interval)
-    monkeypatch.setattr(cli, "run_etl", lambda *a, full=False: calls.append(full) or 0)
+    monkeypatch.setattr(
+        cli,
+        "run_etl",
+        lambda *a, full=False, from_bronze=False: calls.append(full) or 0,
+    )
     monkeypatch.setattr(cli, "run_every", lambda fn, hours, **kw: fn())
     main(argv)
     assert calls == [expected]
+
+
+def test_from_bronze_flag_reaches_run_etl(monkeypatch):
+    import src.etl.__main__ as cli
+
+    seen = {}
+
+    def fake_run_etl(*a, full=False, from_bronze=False):
+        seen.update(full=full, from_bronze=from_bronze)
+        return 0
+
+    monkeypatch.setenv("ETL_INTERVAL_HOURS", "0")
+    monkeypatch.setattr(cli, "run_etl", fake_run_etl)
+    assert main(["--from-bronze"]) == 0
+    assert seen == {"full": False, "from_bronze": True}

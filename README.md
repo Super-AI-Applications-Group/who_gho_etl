@@ -55,6 +55,20 @@ Re-downloading everything every run is slow and mostly pointless, because old ye
 
 A normal incremental run prints `incremental: 18, full: 0` and reads about a tenth of the rows of a full run. Revisions older than the window are only picked up by `--full`.
 
+## Raw data (bronze layer)
+
+Every page the ETL receives from GHO is saved unchanged in `data/bronze/<INDICATOR>/`, with the run's UTC start time in the file name, for example `data/bronze/MALARIA_EST_CASES/20261214T090000Z_skip0000000.json`. The folder is git-ignored and mounted into the `etl` container, so it stays on your machine.
+
+Silver (`observations`) can be rebuilt from these files without calling the API:
+
+```bash
+docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl --from-bronze
+```
+
+The replay reads every saved run, oldest first, and always covers all years. Later runs overwrite earlier rows on load. A run that failed midway leaves its completed pages in `data/bronze`, and a replay loads those pages only. To get the data without running the ETL, you need a run that completed, or a copy of `data/bronze`.
+
+Silver and gold are not stored as separate tables yet: `observations` is the silver table and the dashboard reads it directly.
+
 ## Checking that it works
 
 **1. Did the run succeed?** The last lines of the ETL log show a summary:
@@ -121,6 +135,7 @@ Settings come from environment variables. Docker Compose reads them from `.env`.
 | `ETL_INTERVAL_HOURS` | no | `12` in Compose, unset locally | Hours between runs. Empty or `0` runs once and exits. |
 | `ETL_REFRESH_YEARS` | no | `3` | Recent years re-fetched on incremental runs (at least `1`) |
 | `ETL_CATALOG_PATH` | no | `config/diseases.toml` | Disease catalog file |
+| `ETL_BRONZE_DIR` | no | `data/bronze` | Where raw GHO pages are saved |
 | `GRAFANA_ADMIN_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password for the Grafana `admin` user |
 | `GRAFANA_DB_USER` | yes (Docker) | `grafana_ro` in `.env.example` | Read-only PostgreSQL role used by Grafana |
 | `GRAFANA_DB_PASSWORD` | yes (Docker) | `change-me` in `.env.example` | Password of the read-only role. Letters and digits only. |
@@ -226,6 +241,7 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 | `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension), and the `load_runs` log. `PostgresReferenceLoader`: `countries` and `indicators` tables |
 | `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run. Computes the incremental year window |
 | `src/etl/reference.py` | `GhoReferenceSource`: reads the countries and indicators dimensions from GHO and upserts them |
+| `src/etl/bronze.py` | `BronzeStore` writes each raw page; `BronzeExtractor` replays them (`--from-bronze`) |
 | `src/etl/schedule.py` | `run_every`: repeats a run on the `ETL_INTERVAL_HOURS` interval |
 | `src/etl/domain.py` | Dataclasses: `Observation`, `Country`, `Indicator` |
 | `src/etl/catalog.py` | Reads `config/diseases.toml` |
