@@ -20,6 +20,7 @@ class Settings:
     page_size: int
     refresh_years: int  # incremental runs re-fetch this many recent years
     interval_hours: float | None  # None: run once and exit
+    bronze_dir: Path = Path("data/bronze")  # raw pages, see src/etl/bronze.py
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -34,6 +35,7 @@ class Settings:
             page_size=int(values.get("ETL_PAGE_SIZE", "500")),
             refresh_years=_parse_refresh_years(values.get("ETL_REFRESH_YEARS", "3")),
             interval_hours=_parse_interval(values.get("ETL_INTERVAL_HOURS", "")),
+            bronze_dir=Path(values.get("ETL_BRONZE_DIR", "data/bronze")),
         )
 
 

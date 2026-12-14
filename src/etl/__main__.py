@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-    python -m src.etl [--full] [disease ...]              load observations
+    python -m src.etl [--full] [--from-bronze] [disease ...]   load observations
     python -m src.etl --refresh-reference countries       load a reference table
 
 With no disease arguments every disease in the catalog is processed.
@@ -13,6 +13,7 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+from src.etl.bronze import BronzeExtractor, BronzeStore
 from src.etl.catalog import load_catalog
 from src.etl.config import Settings
 from src.etl.extract import ExtractError, GhoExtractor
@@ -30,26 +31,43 @@ from src.etl.transform import GhoTransformer
 REFERENCE_TABLES = ("countries", "indicators")
 
 
-def run_etl(settings: Settings, diseases: Sequence[str], *, full: bool = False) -> int:
+def run_etl(
+    settings: Settings,
+    diseases: Sequence[str],
+    *,
+    full: bool = False,
+    from_bronze: bool = False,
+) -> int:
     """One pass over ``diseases``. Returns 1 if any indicator failed, else 0.
 
     Indicators that loaded in an earlier run only re-fetch the refresh window
     (``ETL_REFRESH_YEARS``). New indicators, or every indicator with ``full``, load completely.
+    With ``from_bronze`` nothing is fetched: saved raw pages are replayed (always complete).
     """
     catalog = load_catalog(settings.catalog_path)
     indicators = list(dict.fromkeys(code for d in diseases for code in catalog[d]))
 
     loader = PostgresLoader(settings.database_url)
     try:
+        if from_bronze:
+            full = True
         loaded = set() if full else loader.loaded_indicators()
         window_start = since_year(settings.refresh_years, datetime.now(UTC).year)
         since = {code: window_start for code in indicators if code in loaded}
 
         started = datetime.now(UTC)
+        if from_bronze:
+            extractor = BronzeExtractor(settings.bronze_dir)
+        else:
+            run_id = started.strftime("%Y%m%dT%H%M%SZ")
+            extractor = GhoExtractor(
+                UrllibJsonFetcher(),
+                settings.base_url,
+                settings.page_size,
+                bronze=BronzeStore(settings.bronze_dir, run_id),
+            )
         pipeline = Pipeline(
-            extractor=GhoExtractor(
-                UrllibJsonFetcher(), settings.base_url, settings.page_size
-            ),
+            extractor=extractor,
             transformer=GhoTransformer(),
             loader=loader,
         )
@@ -100,6 +118,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="reload every year of every indicator instead of the refresh window",
     )
     parser.add_argument(
+        "--from-bronze",
+        action="store_true",
+        help="rebuild observations from saved raw pages instead of calling the API",
+    )
+    parser.add_argument(
         "--refresh-reference",
         choices=REFERENCE_TABLES,
         help="load a reference table instead of observations",
@@ -121,11 +144,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     if settings.interval_hours is None:
-        return run_etl(settings, diseases, full=args.full)
+        return run_etl(settings, diseases, full=args.full, from_bronze=args.from_bronze)
 
     print(f"scheduled: every {settings.interval_hours:g} hour(s)")
     run_every(
-        lambda: run_etl(settings, diseases, full=args.full), settings.interval_hours
+        lambda: run_etl(
+            settings, diseases, full=args.full, from_bronze=args.from_bronze
+        ),
+        settings.interval_hours,
     )
     return 0  # unreachable in practice: the schedule loops until the container stops
 
