@@ -17,6 +17,7 @@ from src.etl.bronze import BronzeExtractor, BronzeStore
 from src.etl.catalog import load_catalog
 from src.etl.config import Settings
 from src.etl.extract import ExtractError, GhoExtractor
+from src.etl.gold import refresh_gold
 from src.etl.http import UrllibJsonFetcher
 from src.etl.load import PostgresLoader, PostgresReferenceLoader
 from src.etl.pipeline import Pipeline, since_year
@@ -74,6 +75,7 @@ def run_etl(
         stats = pipeline.run(indicators, since)
         status = "partial" if stats.indicators_failed else "ok"
         loader.record_run(started, datetime.now(UTC), status, stats.indicators_ok)
+        refresh_gold(settings.database_url)
     finally:
         loader.close()
 

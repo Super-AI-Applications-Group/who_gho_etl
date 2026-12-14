@@ -224,3 +224,6 @@ __marimo__/
 
 # ETL output
 data/
+
+# Course material (project PDF and diagrams), not part of the repo
+docs/
