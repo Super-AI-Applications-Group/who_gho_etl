@@ -1,0 +1,38 @@
+\section{Versioning and reproducibility}
+
+\subsection{Code}
+
+The repository is on GitHub. Each change is a small commit on a feature branch, merged into \texttt{dev} through a pull request, and \texttt{main} is promoted from \texttt{dev} only after the checks pass. The checks are a CI run (lint, type check and tests with a PostgreSQL service) and local pre-commit hooks (ruff, ty, pytest). Each pull request uses the repository template and its checklist.
+
+\subsection{Dependencies}
+
+Python dependencies are pinned in \texttt{pyproject.toml} and \texttt{uv.lock}. \texttt{uv sync --locked} installs exactly those versions. The Docker images are fixed by tag: \texttt{postgres:17-alpine}, \texttt{grafana/grafana:11.6.0} and a Python 3.13 base image for the ETL and API.
+
+\subsection{Data}
+
+Each run stores its raw pages under \texttt{data/bronze/<INDICATOR>/<run>\_skipN.json}. The run identifier is the UTC start time, so every file says when it was produced. Bronze is never edited and never committed. With the stored pages, silver and gold can be rebuilt without calling the API. Bronze is git-ignored, and the README explains how to regenerate it.
+
+\subsection{Schema}
+
+Schema changes are numbered migrations recorded in \texttt{schema\_migrations} (Section~\ref{sec:load}).
+
+\subsection{Release}
+
+The delivered version is tagged \texttt{v1.0} on the commit at the head of \texttt{dev} after the last merge. The grade applies to that tag.
+
+\subsection{Reproducibility test}
+
+To check that a stranger can run the project, the branch was cloned from GitHub into an empty folder. Then the README was followed from the start:
+
+\begin{enumerate}
+    \item \texttt{cp .env.example .env}, with new passwords.
+    \item \texttt{docker compose config} validated the file.
+    \item \texttt{docker compose up --build} built the images and started the four services. The host ports were changed in the clone only, so they would not clash with a stack already running on the same machine.
+    \item The first ETL run finished with exit code 0: 57{,}599 records read and loaded, 18 indicators ok, 0 failed, in 85.5 seconds.
+    \item The health endpoint returned 200 and Grafana returned 200.
+    \item \texttt{uv sync --locked}, \texttt{ruff}, \texttt{ty} and \texttt{pytest} passed. On the tested commit, without a database, 71 tests passed and 24 database tests were skipped, as the README says. The database tests were not run in the clone.
+\end{enumerate}
+
+The first clone run found a real gap. The \texttt{countries} and \texttt{indicators} tables stayed empty, so the API returned no names and the country list was empty. The README had asked for a manual step. Each run now refreshes both tables. After the fix, the rebuilt service filled them with 234 countries and 3{,}099 indicators, and the API returned \texttt{Brazil} and \texttt{Americas} for Brazil.
+
+The clone test was run with the changed ports and with the code at the merged commit. It did not test a fully empty volume after the fix, because the reference tables were filled by the rebuilt run.

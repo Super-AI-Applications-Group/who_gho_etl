@@ -1,0 +1,46 @@
+\section{Extract}
+
+\subsection{Source and calls}
+
+The source is the public GHO OData API \cite{gho_api}. It needs no key, so no credential is in the code. Each indicator is read page by page with \texttt{\$top} and \texttt{\$skip}. A page holds at most 500 records; larger pages are rejected by the API. For incremental runs the request adds \texttt{\$filter=TimeDim ge <year>}. The filter on \texttt{TimeDim} works, while a filter on \texttt{Date} does not.
+
+\subsection{Failures, retries and waits}
+
+The fetcher (\texttt{src/etl/http.py}) handles these cases:
+
+\begin{itemize}
+    \item \textbf{Timeouts and network errors}: retried, 30 seconds per attempt.
+    \item \textbf{HTTP 429 (rate limit) and 5xx}: retried with exponential backoff, waiting 1, 2 and 4 seconds, up to three retries.
+    \item \textbf{Other HTTP errors and invalid JSON}: not retried. They raise an error for that indicator, and the run continues with the next one.
+    \item \textbf{Response cut short mid-transfer} (\texttt{IncompleteRead}): retried. This case was found in a real run, where a page stopped after 169{,}730 bytes and stopped the whole load. The fix is described in Section~\ref{sec:problems}.
+\end{itemize}
+
+A failed indicator is recorded in the run summary and the other indicators still load.
+
+\subsection{Raw data saved to bronze}
+
+Every page is written to disk before it is transformed. The file holds the response as received: it is parsed as JSON and written back, so the content is the same but the bytes may differ. The file name carries the run identifier and the page offset, so a full run is a set of files that can be replayed. Bronze is git-ignored because it is data, not code; the README explains how to regenerate it by running the ETL.
+
+\subsection{Logging}
+
+Each run prints its start, its end and a summary. A clean run of all 18 indicators from a fresh database gave this output:
+
+Full load, run as a one-off with \texttt{--full} (verbatim output, exit code 0):
+
+\begin{verbatim}
+records read: 57599, observations loaded: 57599, indicators ok: 18, failed: 0, incremental: 0, full: 18
+\end{verbatim}
+
+Scheduled incremental run, from the container log of the running stack (exit code 0):
+
+\begin{verbatim}
+etl-1  | run 1 started at 2026-12-14T15:52:37Z
+etl-1  | records read: 4322, observations loaded: 4322, indicators ok: 18, failed: 0, incremental: 18, full: 0
+etl-1  | run 1 finished with exit code 0 in 29.7s at 2026-12-14T15:53:06Z
+\end{verbatim}
+
+A failed indicator is printed to standard error as \texttt{FAILED <indicator>: <reason>}. The exit code is 1 if any indicator failed, so a scheduler or a person can see it.
+
+\subsection{Screenshots}
+
+The terminal output above is copied as printed. A screenshot of the terminal is still to be taken by the group, if the course requires an image.
