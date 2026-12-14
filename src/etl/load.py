@@ -7,6 +7,7 @@ from typing import LiteralString, Protocol
 import psycopg
 
 from src.etl.domain import Country, Indicator, Observation
+from src.etl.migrations import migrate
 
 
 class Loader(Protocol):
@@ -21,25 +22,6 @@ class PostgresLoader:
     """Upserts observations into PostgreSQL, keyed by indicator, country, year and dimension.
 
     Re-running the pipeline updates existing rows instead of duplicating them.
-    """
-
-    SCHEMA: LiteralString = """
-        CREATE TABLE IF NOT EXISTS observations (
-            indicator_code TEXT NOT NULL,
-            country_code   TEXT NOT NULL,
-            year           INTEGER NOT NULL,
-            dimension      TEXT NOT NULL DEFAULT '',
-            numeric_value  DOUBLE PRECISION,
-            value_text     TEXT,
-            low            DOUBLE PRECISION,
-            high           DOUBLE PRECISION,
-            PRIMARY KEY (indicator_code, country_code, year, dimension)
-        );
-        ALTER TABLE observations ADD COLUMN IF NOT EXISTS dimension_type TEXT;
-        ALTER TABLE observations ADD COLUMN IF NOT EXISTS spatial_type TEXT;
-        ALTER TABLE observations ADD COLUMN IF NOT EXISTS data_source TEXT;
-        ALTER TABLE observations ADD COLUMN IF NOT EXISTS comments TEXT;
-        ALTER TABLE observations ADD COLUMN IF NOT EXISTS source_updated TIMESTAMPTZ
     """
 
     _UPSERT: LiteralString = """
@@ -60,16 +42,6 @@ class PostgresLoader:
             source_updated = EXCLUDED.source_updated
     """
 
-    RUNS_SCHEMA: LiteralString = """
-        CREATE TABLE IF NOT EXISTS load_runs (
-            id         BIGSERIAL PRIMARY KEY,
-            started_at TIMESTAMPTZ NOT NULL,
-            finished_at TIMESTAMPTZ NOT NULL,
-            status     TEXT NOT NULL,
-            indicators TEXT[] NOT NULL DEFAULT '{}'
-        )
-    """
-
     _RUN_INSERT: LiteralString = """
         INSERT INTO load_runs (started_at, finished_at, status, indicators)
         VALUES (%s, %s, %s, %s)
@@ -81,9 +53,7 @@ class PostgresLoader:
 
     def __init__(self, database_url: str) -> None:
         self._conn = psycopg.connect(database_url)
-        with self._conn.transaction(), self._conn.cursor() as cur:
-            cur.execute(self.SCHEMA)
-            cur.execute(self.RUNS_SCHEMA)
+        migrate(self._conn)
 
     def loaded_indicators(self) -> set[str]:
         """Indicators that loaded successfully in some earlier run."""
@@ -133,15 +103,6 @@ class PostgresLoader:
 class PostgresReferenceLoader:
     """Upserts reference tables into PostgreSQL, keyed by their code."""
 
-    COUNTRIES_SCHEMA: LiteralString = """
-        CREATE TABLE IF NOT EXISTS countries (
-            code        TEXT PRIMARY KEY,
-            name        TEXT NOT NULL,
-            region_code TEXT,
-            region_name TEXT
-        )
-    """
-
     _COUNTRIES_UPSERT: LiteralString = """
         INSERT INTO countries (code, name, region_code, region_name)
         VALUES (%s, %s, %s, %s)
@@ -149,15 +110,6 @@ class PostgresReferenceLoader:
             name        = EXCLUDED.name,
             region_code = EXCLUDED.region_code,
             region_name = EXCLUDED.region_name
-    """
-
-    INDICATORS_SCHEMA: LiteralString = """
-        CREATE TABLE IF NOT EXISTS indicators (
-            code     TEXT PRIMARY KEY,
-            name     TEXT NOT NULL,
-            language TEXT,
-            archived BOOLEAN NOT NULL DEFAULT FALSE
-        )
     """
 
     _INDICATORS_UPSERT: LiteralString = """
@@ -171,9 +123,7 @@ class PostgresReferenceLoader:
 
     def __init__(self, database_url: str) -> None:
         self._conn = psycopg.connect(database_url)
-        with self._conn.transaction(), self._conn.cursor() as cur:
-            cur.execute(self.COUNTRIES_SCHEMA)
-            cur.execute(self.INDICATORS_SCHEMA)
+        migrate(self._conn)
 
     def save_indicators(self, indicators: Iterable[Indicator]) -> int:
         rows = [(i.code, i.name, i.language, i.archived) for i in indicators]

@@ -1,6 +1,8 @@
+import pytest
+
 from src.etl.domain import Observation
 from src.etl.extract import GhoRecord
-from src.etl.transform import GhoTransformer
+from src.etl.transform import GhoTransformer, RejectedRecord
 
 
 def test_maps_full_record():
@@ -41,11 +43,14 @@ def test_missing_numeric_value_is_none_and_dimension_defaults_to_empty():
     assert observation.dimension == ""
 
 
-def test_skips_records_without_country_year_or_indicator():
+def test_records_without_country_year_or_indicator_are_rejected():
     transformer = GhoTransformer()
-    assert transformer.transform({"IndicatorCode": "X", "TimeDim": 2020}) is None
-    assert transformer.transform({"IndicatorCode": "X", "SpatialDim": "ESP"}) is None
-    assert transformer.transform({"SpatialDim": "ESP", "TimeDim": 2020}) is None
+    with pytest.raises(RejectedRecord):
+        transformer.transform({"IndicatorCode": "X", "TimeDim": 2020})
+    with pytest.raises(RejectedRecord):
+        transformer.transform({"IndicatorCode": "X", "SpatialDim": "ESP"})
+    with pytest.raises(RejectedRecord):
+        transformer.transform({"SpatialDim": "ESP", "TimeDim": 2020})
 
 
 def test_keeps_provenance_fields():
@@ -97,4 +102,43 @@ def test_missing_provenance_is_none():
     assert observation.dimension_type is None
     assert observation.data_source is None
     assert observation.comments is None
+    assert observation.source_updated is None
+
+
+def _base(**overrides: object) -> GhoRecord:
+    record: GhoRecord = {"IndicatorCode": "X", "SpatialDim": "URY", "TimeDim": 2020}
+    return {**record, **overrides}  # type: ignore[typeddict-item]
+
+
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [
+        (_base(SpatialDim=None), "missing indicator or country"),
+        (_base(SpatialDim="  "), "missing indicator or country"),
+        (_base(TimeDim=None), "missing year"),
+        (_base(TimeDim="abc"), "invalid year"),
+        (_base(TimeDim=1850), "year out of range"),
+        (_base(TimeDim=2400), "year out of range"),
+        (_base(NumericValue="n/a"), "invalid number"),
+        (_base(Low=700.0, High=500.0), "low above high"),
+    ],
+)
+def test_unusable_records_are_rejected_with_a_reason(record, reason):
+    with pytest.raises(RejectedRecord) as excinfo:
+        GhoTransformer().transform(record)
+    assert excinfo.value.reason == reason
+
+
+def test_non_finite_numbers_become_none_and_text_is_trimmed():
+    observation = GhoTransformer().transform(
+        _base(NumericValue=float("nan"), Low=float("inf"), Value="  12  ", Dim1=" ")
+    )
+    assert observation.numeric_value is None
+    assert observation.low is None
+    assert observation.value_text == "12"
+    assert observation.dimension == ""
+
+
+def test_bad_date_becomes_none_and_keeps_the_row():
+    observation = GhoTransformer().transform(_base(Date="not a date"))
     assert observation.source_updated is None

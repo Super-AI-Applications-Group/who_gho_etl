@@ -19,6 +19,7 @@ def test_gold_keeps_countries_only_and_joins_names():
         conn.execute("DROP VIEW IF EXISTS gold_observations")
         conn.execute("DROP TABLE IF EXISTS observations")
         conn.execute("DROP TABLE IF EXISTS countries")
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
     PostgresReferenceLoader(TEST_URL).save_countries(
         [Country("URY", "Uruguay", "AMR", "Americas")]
     )

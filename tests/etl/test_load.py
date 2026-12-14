@@ -25,6 +25,7 @@ pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set"
 def loader() -> Iterator[PostgresLoader]:
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS observations")
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
     instance = PostgresLoader(TEST_URL)
     yield instance
     instance.close()
@@ -70,6 +71,7 @@ def reference_loader() -> Iterator[PostgresReferenceLoader]:
         conn.execute("DROP TABLE IF EXISTS countries")
         conn.execute("DROP TABLE IF EXISTS indicators")
         conn.execute("DROP TABLE IF EXISTS load_runs")
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
     instance = PostgresReferenceLoader(TEST_URL)
     yield instance
     instance.close()
@@ -114,6 +116,7 @@ def test_run_log_reports_indicators_that_loaded():
     now = datetime.now(UTC)
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS load_runs")
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
     loader = PostgresLoader(TEST_URL)
     try:
         assert loader.loaded_indicators() == set()
@@ -124,9 +127,28 @@ def test_run_log_reports_indicators_that_loaded():
         loader.close()
 
 
+def test_migrations_are_recorded_once_and_newer_schema_is_refused():
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
+    PostgresLoader(TEST_URL).close()
+    assert _rows("SELECT version FROM schema_migrations ORDER BY version") == [
+        (1,),
+        (2,),
+    ]
+    PostgresLoader(TEST_URL).close()
+    assert _rows("SELECT count(*) FROM schema_migrations") == [(2,)]
+    with psycopg.connect(TEST_URL, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO schema_migrations (version, description) VALUES (99, 'future')"
+        )
+    with pytest.raises(RuntimeError, match="newer than this ETL"):
+        PostgresLoader(TEST_URL)
+
+
 def test_upgrades_existing_table_and_stores_provenance():
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS observations")
+        conn.execute("DROP TABLE IF EXISTS schema_migrations")
         # The table as it was before the provenance columns existed.
         conn.execute(
             """
