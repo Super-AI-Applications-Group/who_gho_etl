@@ -1,0 +1,43 @@
+\section{Transform and data quality}
+
+The transform (\texttt{src/etl/transform.py}) turns each GHO record into one observation. It cleans the values, checks them and rejects the records that cannot be used.
+
+\subsection{What identifies a record}
+
+An observation is identified by four fields: indicator, country, year and dimension. The primary key of \texttt{observations} is exactly this set. GHO returns one row per indicator, country, year and breakdown, so the key is unique in the source. The dimension joins up to three breakdown values (\texttt{Dim1}, \texttt{Dim2}, \texttt{Dim3}) with \texttt{/}, for example \texttt{SEX\_MLE/AGEGROUP\_YEARS15-24}. An earlier version kept only the first breakdown, so two rows collided and one silently replaced the other. Keeping all breakdowns fixed this.
+
+\subsection{Normalisation}
+
+\begin{itemize}
+    \item Text fields are trimmed. Empty text becomes null.
+    \item Numbers that are infinite or not a number become null.
+    \item The original \texttt{Value} text is kept next to the number, because it can carry a range (for example \texttt{580 [500 to 660]}). The dashboard shows it, so a reader can see the source wording.
+    \item An unreadable \texttt{Date} becomes a null \texttt{source\_updated}. It does not reject the row, because the value itself is still valid.
+    \item URLs, casing and encodings: the GHO fields loaded are codes, numbers and short English labels. No URL field is loaded, so no URL normalisation is needed.
+\end{itemize}
+
+\subsection{Filtering}
+
+Silver keeps every spatial level that GHO publishes (countries, WHO regions, World Bank income groups and the global figure), because some questions need them. Gold keeps only \texttt{spatial\_type = COUNTRY}, so the dashboard never mixes a region with a country. The loaded GHO fields are in English, so no language filter is needed.
+
+\subsection{Data quality rules and what happens to a failing record}
+
+A record that fails a rule is \textbf{rejected}. It is not loaded, the run counts it by reason, and the run prints the counts. The run does not stop, because one bad record must not block the other 57{,}000.
+
+\begin{tabular}{p{4.6cm} p{8.6cm}}
+\toprule
+Reason & Rule \\
+\midrule
+\texttt{missing indicator or country} & \texttt{IndicatorCode} or \texttt{SpatialDim} is absent or blank \\
+\texttt{missing year}, \texttt{invalid year} & \texttt{TimeDim} is absent or not a whole number \\
+\texttt{year out of range} & \texttt{TimeDim} is outside 1900 to 2100 \\
+\texttt{invalid number} & \texttt{NumericValue}, \texttt{Low} or \texttt{High} is not a number \\
+\texttt{low above high} & \texttt{Low} is greater than \texttt{High} \\
+\bottomrule
+\end{tabular}
+
+\noindent On the full clean run of 57{,}599 records no record was rejected, and the run printed no rejection lines. The rules are covered by unit tests in \texttt{tests/etl/test\_transform.py} and \texttt{tests/etl/test\_pipeline.py}.
+
+\subsection{Personal data (GDPR)}
+
+The GHO data is aggregated country statistics. None of its 26 fields holds a personal identifier, a name or a user ID. The fields are codes, years, numbers, a short label, a data source code and a comment on the estimate. Therefore nothing was hashed or removed, and no personal data is stored. Had the data contained personal identifiers, the plan was to replace them with a salted SHA-256 hash, so the same person maps to the same key without being readable. This rule \cite{gdpr} applies to any second source that may contain personal data.

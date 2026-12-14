@@ -1,0 +1,42 @@
+\section{Load and database choice}
+\label{sec:load}
+
+\subsection{Choice: PostgreSQL 17}
+
+The data has a fixed shape: an indicator, a country, a year, a breakdown and a value. Each of these is a column with a known type, and the questions are joins and aggregations across countries and years. A relational database fits this directly. PostgreSQL \cite{postgres} was chosen over the alternatives for these reasons:
+
+\begin{itemize}
+    \item \textbf{Idempotent loads.} The composite primary key lets the loader use \texttt{INSERT ... ON CONFLICT DO UPDATE}. Running the pipeline twice updates the same rows and creates no duplicates.
+    \item \textbf{Views for gold.} The gold layer is a SQL view, so it is always consistent with the silver tables and needs no copy.
+    \item \textbf{Read-only access.} The query API opens sessions with \texttt{default\_transaction\_read\_only = on}, and Grafana uses a role that can only \texttt{SELECT}. A dashboard bug cannot change the data.
+    \item \textbf{Its own container.} PostgreSQL runs in a container with a named volume (\texttt{pgdata}), so the data survives \texttt{docker compose down}.
+\end{itemize}
+
+SQLite was used in the first version and was replaced, because it has no separate server, no roles and weaker concurrent access once the ETL, the API and Grafana run at the same time. A document database such as MongoDB was not needed: every record has the same fields, so there is no variable structure to store.
+
+\subsection{Schema}
+
+\begin{tabular}{p{3.2cm} p{11.5cm}}
+\toprule
+Table & Columns and key \\
+\midrule
+\texttt{observations} & \texttt{indicator\_code}, \texttt{country\_code}, \texttt{year}, \texttt{dimension} (empty string when there is none), \texttt{numeric\_value}, \texttt{value\_text}, \texttt{low}, \texttt{high}, \texttt{dimension\_type}, \texttt{spatial\_type}, \texttt{data\_source}, \texttt{comments}, \texttt{source\_updated}. Primary key: (\texttt{indicator\_code}, \texttt{country\_code}, \texttt{year}, \texttt{dimension}). \\
+\texttt{countries} & \texttt{code} (primary key), \texttt{name}, \texttt{region\_code}, \texttt{region\_name}. \\
+\texttt{indicators} & \texttt{code} (primary key), \texttt{name}, \texttt{language}, \texttt{archived}. \\
+\texttt{load\_runs} & \texttt{id}, \texttt{started\_at}, \texttt{finished\_at}, \texttt{status}, \texttt{indicators} (the ones that loaded). Used to decide which indicators are incremental. \\
+\texttt{schema\_migrations} & \texttt{version}, \texttt{description}, \texttt{applied\_at}. One row per schema change. \\
+\texttt{gold\_observations} & View over \texttt{observations} and \texttt{countries}: country rows only, with \texttt{country\_name} and \texttt{region\_name}. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Schema changes are versioned}
+
+The schema is not changed by hand. Each change is a numbered migration in \texttt{src/etl/migrations.py}. Migration 1 creates the base tables and migration 2 adds the provenance columns. A migration runs once, in order, in one transaction, and is recorded in \texttt{schema\_migrations}. A database created by an older version is upgraded at the next start. A database whose version is newer than the code is refused, so an old ETL never writes into a schema it does not know. This is the ``migration script'' the course asks for, and the README documents the rule for adding version 3.
+
+\subsection{Idempotent load}
+
+The loader upserts on the primary key in batches of 1{,}000 rows. Because the key is the upsert target, a rerun updates rows instead of adding them. A replay from bronze (run after the load above, with all three stored runs) left the table at 57{,}599 observations, so the stored raw pages are enough to rebuild it. A rerun on an already loaded database was not measured separately.
+
+\subsection{Gold refresh}
+
+After each load, \texttt{refresh\_gold} drops and recreates the view in one transaction. The view holds no data, so it cannot go stale.

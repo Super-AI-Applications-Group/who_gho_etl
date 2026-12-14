@@ -1,0 +1,19 @@
+\section{Problems found and how they were solved}
+\label{sec:problems}
+
+\begin{tabular}{p{4.3cm} p{4.8cm} p{4.0cm}}
+\toprule
+Problem & Cause & Fix \\
+\midrule
+A full load requested with \texttt{--full} still ran incrementally, when it was started as a one-off run. & The one-off path did not pass the flag to the ETL function. & The flag is passed, and a test checks it. \\
+A page of about 170 KB stopped the whole load after 62 seconds. & \texttt{IncompleteRead} is not a subclass of \texttt{OSError}, so the retry loop did not catch it. & Retried with the other network errors, with a test that simulates a cut body. Not reproduced against the live API. \\
+The country list in the dashboard had 31 countries without data. & The list was built from the country table, not from the data. & The list is built from the gold view. It shows 203 countries with data. \\
+Records dropped silently. & Unusable records were skipped with no count. & Rejected with a reason, counted per run and printed. \\
+A second breakdown replaced the first. & The dimension used only \texttt{Dim1}. & The dimension joins all breakdowns. \\
+Importing bronze and extract failed with a circular import. & Each module imported the other at run time. & The type-only import is guarded with \texttt{TYPE\_CHECKING}. \\
+Tests failed when run in a different order. & A test dropped a table that a view depended on. & The view is dropped in the test that creates it. \\
+The reference tables were empty on a fresh stack. & They were filled by a manual command that the README asked for. & Every run refreshes them; a failure is logged and the run goes on. \\
+\bottomrule
+\end{tabular}
+
+\noindent The \texttt{IncompleteRead} case was fixed and tested with a simulated error; the live reproduction is listed as not done in Section~\ref{sec:limits}.

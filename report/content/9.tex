@@ -1,0 +1,34 @@
+\section{Limitations, next steps and group work}
+\label{sec:limits}
+
+\subsection{Limitations}
+
+\begin{itemize}
+    \item \textbf{One source only.} The project loads only the WHO GHO API. The course asks for more than one source for the Extract criterion. A second source (World Bank population, to turn counts into rates per 100{,}000) is proposed but not yet added.
+    \item \textbf{Retry of cut responses not reproduced live.} The \texttt{IncompleteRead} fix is covered by a unit test that simulates the error. The live API was not made to cut a response.
+    \item \textbf{Bronze bytes may differ.} Pages are parsed and written back as JSON. The content is the same, but the bytes can differ from the original response.
+    \item \textbf{Partial runs leave partial bronze.} A run that fails midway leaves the pages it saved. A replay then loads only those pages.
+    \item \textbf{Incremental runs cover a window.} Only the last three years are refetched for indicators already loaded. Older revisions are picked up only by a \texttt{--full} run.
+    \item \textbf{Bronze grows with every run.} Each run adds a full set of pages. A replay reads all of them, so ``records read'' counts repeats; the table is still correct.
+    \item \textbf{No world map yet.}
+    \item \textbf{Local secrets.} The passwords live in \texttt{.env}, which is git-ignored. The defaults are for a local stack only.
+\end{itemize}
+
+\subsection{Next steps}
+
+Add the second source and the rates per 100{,}000. Add the world map panel. Add an orchestrator (Airflow or Prefect) if the schedule needs retries across machines.
+
+\subsection{Who did what}
+
+\textit{[To fill in by the group: one row per member with their role and their commits or pull requests.]}
+
+\begin{tabular}{p{4.5cm} p{9.6cm}}
+\toprule
+Member & Contribution \\
+\midrule
+ &  \\
+ &  \\
+ &  \\
+ &  \\
+\bottomrule
+\end{tabular}

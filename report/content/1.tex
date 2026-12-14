@@ -1,0 +1,24 @@
+\section{Problem and questions}
+\label{sec:problem}
+
+\subsection{The question}
+
+Which countries carry the highest malaria and HIV burden, and how has it changed over time?
+
+The data comes from the World Health Organization Global Health Observatory (GHO) \cite{gho_api}. The GHO publishes country estimates for many diseases. We load seven diseases (HIV, malaria, tuberculosis, cholera, hepatitis, leprosy and vaccine coverage). These are 18 indicators with data, listed in \texttt{config/diseases.toml}.
+
+\subsection{Questions the dashboard answers}
+
+The dashboard has one indicator selector. Three questions follow from it, and each chart maps to one of them:
+
+\begin{enumerate}
+    \item \textbf{How does the value change over time?} The \emph{Value over time} panel shows one line per selected country, from 2000 onwards.
+    \item \textbf{Where does each country stand now?} The \emph{Latest value per country} panel shows the most recent value of each selected country, with the year it refers to.
+    \item \textbf{Where does a number come from?} The \emph{Observations} table shows, for every row behind the charts, the source value text, its low and high bounds and the year.
+\end{enumerate}
+
+The project question is answered with the malaria and HIV indicators. Hepatitis B and C only have breakdowns (for example, country-reported versus modelled data), so the dashboard asks the user to pick a breakdown first.
+
+\subsection{Scope}
+
+The pipeline loads 57{,}599 observations for 18 indicators. The GHO API has about 3{,}100 indicators and 234 countries and regions. Only the indicators in the catalogue are loaded. Each scheduled run refreshes a three-year window, so recent revisions are picked up without downloading the full history every time.
