@@ -1,0 +1,66 @@
+\section{Pipeline and medallion architecture}
+
+The pipeline runs four stages in order: extract, transform, load and gold. Each stage reads only from the layer before it.
+
+\begin{verbatim}
+GHO OData API
+     |  extract  (src/etl/extract.py, http.py)
+     v
+BRONZE: raw pages, exactly as received      data/bronze/<INDICATOR>/<run>_skipN.json
+     |  transform (src/etl/transform.py)     records rejected, not loaded
+     v
+SILVER: clean, validated observations       table observations, countries, indicators
+     |  gold (src/etl/gold.py)               country rows only, names joined
+     v
+GOLD: the view the dashboard reads          view gold_observations
+     |
+     v
+Grafana dashboard and query API
+\end{verbatim}
+
+\subsection{Where each layer lives}
+
+\begin{tabular}{p{2.2cm} p{5.5cm} p{6cm}}
+\toprule
+Layer & What it holds & In this project \\
+\midrule
+Bronze & Raw data, exactly as the source sent it & JSON pages saved per indicator and per run, in \texttt{data/bronze}. Git-ignored, never edited by hand. \\
+Silver & Clean, validated, typed data & Tables \texttt{observations}, \texttt{countries}, \texttt{indicators} in PostgreSQL. \\
+Gold & Data shaped for the questions & View \texttt{gold\_observations}: country rows only, with country and WHO region names. \\
+\bottomrule
+\end{tabular}
+
+\subsection{Why the raw layer matters}
+
+If a transformation has a bug, the fix is made in the code and the silver and gold layers are rebuilt from bronze, without calling the API again. The replay command is \texttt{docker compose run --rm -e ETL\_INTERVAL\_HOURS=0 etl --from-bronze}. Bronze holds every page of every run, so a replay reads all of them: 119{,}520 records from three runs (two full loads of 57{,}599 and one incremental of 4{,}322). The upsert on the primary key keeps the table at 57{,}599 observations, so the replay is safe but its ``records read'' count includes the repeats.
+
+\subsection{One example record at each stage}
+
+\textbf{Bronze.} One element of the \texttt{value} array in a page saved for \texttt{MALARIA\_EST\_CASES} (fields trimmed for space):
+
+\begin{verbatim}
+{"Id": 2030687, "IndicatorCode": "MALARIA_EST_CASES",
+ "SpatialDimType": "COUNTRY", "SpatialDim": "GUF",
+ "ParentLocation": "Americas", "TimeDim": 2000, "Dim1": null,
+ "DataSourceDim": null, "Value": "4428 [3900-5200]",
+ "NumericValue": 4428.0, "Low": 3900.0, "High": 5200.0,
+ "Comments": null, "Date": "2026-12-09T15:23:07.87+01:00"}
+\end{verbatim}
+
+\textbf{Silver.} The same value after transform, as one row of \texttt{observations}: \texttt{MALARIA\_EST\_CASES} / \texttt{GUF} / 2000 / dimension empty / 4428 / low 3900 / high 5200, with \texttt{spatial\_type = COUNTRY} and \texttt{source\_updated} set from \texttt{Date}.
+
+\textbf{Gold.} The row the dashboard reads for Brazil in 2020, from \texttt{gold\_observations}:
+
+\begin{verbatim}
+indicator_code    | MALARIA_EST_CASES
+country_code      | BRA
+country_name      | Brazil
+region_name       | Americas
+year              | 2020
+numeric_value     | 143395
+value_text        | 143 395
+\end{verbatim}
+
+The file name of each bronze page starts with the UTC time of the run (for example \texttt{20261214T151750Z\_skip0000000.json}). This is the date-stamped raw file the course asks for, and it makes the run that produced each page visible.
+
+Architecture background follows the medallion pattern \cite{medallion}.
