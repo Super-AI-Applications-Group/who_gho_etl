@@ -1,6 +1,9 @@
 import pytest
 
+import src.etl.__main__ as cli
 from src.etl.__main__ import main
+from src.etl.config import Settings
+from src.etl.extract import ExtractError
 
 
 @pytest.fixture(autouse=True)
@@ -56,3 +59,26 @@ def test_from_bronze_flag_reaches_run_etl(monkeypatch):
     monkeypatch.setattr(cli, "run_etl", fake_run_etl)
     assert main(["--from-bronze"]) == 0
     assert seen == {"full": False, "from_bronze": True}
+
+
+def test_reference_failure_does_not_stop_the_other_table(monkeypatch, capsys):
+    class FakeLoader:
+        def close(self) -> None:
+            pass
+
+    def countries_down(source, loader):
+        raise ExtractError("countries down")
+
+    refreshed = []
+
+    def indicators_ok(source, loader):
+        refreshed.append("indicators")
+        return 3
+
+    monkeypatch.setattr(cli, "GhoReferenceSource", lambda fetcher, base: object())
+    monkeypatch.setattr(cli, "PostgresReferenceLoader", lambda url: FakeLoader())
+    monkeypatch.setattr(cli, "refresh_countries", countries_down)
+    monkeypatch.setattr(cli, "refresh_indicators", indicators_ok)
+    cli.refresh_references(Settings.from_env())
+    assert refreshed == ["indicators"]
+    assert "FAILED reference countries: countries down" in capsys.readouterr().err
