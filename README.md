@@ -67,7 +67,21 @@ docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl --from-bronze
 
 The replay reads every saved run, oldest first, and always covers all years. Later runs overwrite earlier rows on load. A run that failed midway leaves its completed pages in `data/bronze`, and a replay loads those pages only. To get the data without running the ETL, you need a run that completed, or a copy of `data/bronze`.
 
-Silver and gold are not stored as separate tables yet: `observations` is the silver table and the dashboard reads it directly.
+Layers: bronze is `data/bronze`, silver is the `observations` table (clean, one row per indicator, country, year and breakdown), and gold is the `gold_observations` view (see below).
+
+## Questions the dashboard answers
+
+Pick an indicator in the dashboard and these questions follow:
+
+1. **How does the value change over time?** How has each country's value changed since 2000? The *Value over time* panel shows one line per country.
+2. **Where does each country stand now?** The latest value of each selected country. The *Latest value per country* panel shows it, with the year it was measured.
+3. **Where does a number come from?** The *Observations* table shows the source value text, its range (low and high) and the year, for every row behind the charts.
+
+Project question: *which countries carry the highest malaria and HIV burden, and how has it changed?* Malaria and HIV indicators are in the list. Hepatitis B and C only have breakdowns (`DATANATURE_*`), so pick a breakdown first.
+
+## Gold layer
+
+`gold_observations` is a view over `observations` and `countries`. It keeps only country-level rows (`spatial_type = 'COUNTRY'`), so WHO regions and income groups never appear next to countries, and adds the country name and WHO region. It holds no data: `src/etl/gold.py` drops and recreates it after every load, so it cannot go stale. The dashboard reads only this view.
 
 ## Checking that it works
 
@@ -241,6 +255,7 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 | `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension), and the `load_runs` log. `PostgresReferenceLoader`: `countries` and `indicators` tables |
 | `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run. Computes the incremental year window |
 | `src/etl/reference.py` | `GhoReferenceSource`: reads the countries and indicators dimensions from GHO and upserts them |
+| `src/etl/gold.py` | `refresh_gold`: recreates the `gold_observations` view after each load |
 | `src/etl/bronze.py` | `BronzeStore` writes each raw page; `BronzeExtractor` replays them (`--from-bronze`) |
 | `src/etl/schedule.py` | `run_every`: repeats a run on the `ETL_INTERVAL_HOURS` interval |
 | `src/etl/domain.py` | Dataclasses: `Observation`, `Country`, `Indicator` |
