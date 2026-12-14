@@ -28,7 +28,7 @@ def _obs(indicator, country, year, value, dimension="") -> Observation:
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
-        for table in ("observations", "countries", "indicators"):
+        for table in ("schema_migrations", "observations", "countries", "indicators"):
             conn.execute(f"DROP TABLE IF EXISTS {table}")
     loader = PostgresLoader(TEST_URL)
     reference = PostgresReferenceLoader(TEST_URL)

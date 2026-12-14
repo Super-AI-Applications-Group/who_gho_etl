@@ -79,9 +79,34 @@ Pick an indicator in the dashboard and these questions follow:
 
 Project question: *which countries carry the highest malaria and HIV burden, and how has it changed?* Malaria and HIV indicators are in the list. Hepatitis B and C only have breakdowns (`DATANATURE_*`), so pick a breakdown first.
 
+## Data quality
+
+Each record is checked before it is loaded. A record that cannot become a valid observation is **rejected**: it is not loaded, and the run counts it by reason instead of dropping it silently. Each run prints the counts, for example `rejected 3: year out of range`.
+
+| Reason | Rule |
+|---|---|
+| `missing indicator or country` | `IndicatorCode` or `SpatialDim` is absent or blank |
+| `missing year` / `invalid year` | `TimeDim` is absent or not a whole number |
+| `year out of range` | `TimeDim` is outside 1900–2100 |
+| `invalid number` | `NumericValue`, `Low` or `High` is not a number |
+| `low above high` | `Low` is greater than `High` |
+
+Values that are not usable but do not make the row wrong are cleaned, not rejected: text is trimmed, empty text becomes null, infinite or NaN numbers become null, and an unparseable `Date` becomes a null `source_updated`. The original `Value` text is always kept, because it can carry ranges such as `580 [<500 - 660]`.
+
 ## Gold layer
 
 `gold_observations` is a view over `observations` and `countries`. It keeps only country-level rows (`spatial_type = 'COUNTRY'`), so WHO regions and income groups never appear next to countries, and adds the country name and WHO region. It holds no data: `src/etl/gold.py` drops and recreates it after every load, so it cannot go stale. The dashboard reads only this view.
+
+## Database schema
+
+The tables are created and changed by numbered migrations in `src/etl/migrations.py`. Each migration runs once, in order, and is recorded in the `schema_migrations` table, so a database created by an older version is upgraded the next time the ETL starts. The migrations are idempotent (`IF NOT EXISTS`), so a database that predates the ledger is also safe to start on.
+
+| Version | Change |
+|---|---|
+| 1 | Base tables: `observations`, `load_runs`, `countries`, `indicators` |
+| 2 | Provenance columns on `observations`: `dimension_type`, `spatial_type`, `data_source`, `comments`, `source_updated` |
+
+To change the schema, add a new migration with the next number and never edit one that has shipped. A database whose version is newer than the ETL's is refused at start-up, so an old ETL never writes into a schema it does not know. Check the current version with `SELECT max(version) FROM schema_migrations;`.
 
 ## Checking that it works
 
@@ -251,10 +276,11 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 |---|---|
 | `src/etl/http.py` | JSON over HTTP with retries and backoff (standard library only) |
 | `src/etl/extract.py` | `GhoExtractor`: pages through `$top`/`$skip` for each indicator |
-| `src/etl/transform.py` | `GhoTransformer`: GHO row → `Observation`. Keeps `NumericValue` and the original `Value` text. |
+| `src/etl/transform.py` | `GhoTransformer`: GHO row → `Observation`. Keeps `NumericValue` and the original `Value` text. Rejects unusable rows (see below) |
 | `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension), and the `load_runs` log. `PostgresReferenceLoader`: `countries` and `indicators` tables |
 | `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run. Computes the incremental year window |
 | `src/etl/reference.py` | `GhoReferenceSource`: reads the countries and indicators dimensions from GHO and upserts them |
+| `src/etl/migrations.py` | Numbered schema migrations, recorded in `schema_migrations`; refuses a newer schema |
 | `src/etl/gold.py` | `refresh_gold`: recreates the `gold_observations` view after each load |
 | `src/etl/bronze.py` | `BronzeStore` writes each raw page; `BronzeExtractor` replays them (`--from-bronze`) |
 | `src/etl/schedule.py` | `run_every`: repeats a run on the `ETL_INTERVAL_HOURS` interval |

@@ -84,6 +84,8 @@ def run_etl(
         f"indicators ok: {len(stats.indicators_ok)}, failed: {len(stats.indicators_failed)}, "
         f"incremental: {len(since)}, full: {len(indicators) - len(since)}"
     )
+    for reason, count in stats.rejected.items():
+        print(f"rejected {count}: {reason}")
     for indicator, reason in stats.indicators_failed.items():
         print(f"FAILED {indicator}: {reason}", file=sys.stderr)
     return 1 if stats.indicators_failed else 0

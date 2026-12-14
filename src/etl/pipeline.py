@@ -7,7 +7,7 @@ from itertools import batched
 from src.etl.domain import Observation
 from src.etl.extract import ExtractError, Extractor
 from src.etl.load import Loader
-from src.etl.transform import Transformer
+from src.etl.transform import RejectedRecord, Transformer
 
 
 @dataclass
@@ -16,6 +16,7 @@ class RunStats:
     observations_loaded: int = 0
     indicators_ok: list[str] = field(default_factory=list)
     indicators_failed: dict[str, str] = field(default_factory=dict)
+    rejected: dict[str, int] = field(default_factory=dict)  # reason -> count
 
 
 def since_year(refresh_years: int, current_year: int) -> int:
@@ -68,6 +69,9 @@ class Pipeline:
     ) -> Iterator[Observation]:
         for record in self._extractor.extract(indicator, since_year_):
             stats.records_read += 1
-            observation = self._transformer.transform(record)
-            if observation is not None:
-                yield observation
+            try:
+                observation = self._transformer.transform(record)
+            except RejectedRecord as exc:
+                stats.rejected[exc.reason] = stats.rejected.get(exc.reason, 0) + 1
+                continue
+            yield observation
