@@ -27,6 +27,9 @@ services:
       # Hours between runs. Use 0 for a single run, e.g.:
       #   docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl hiv
       ETL_INTERVAL_HOURS: ${ETL_INTERVAL_HOURS:-12}
+    volumes:
+      # Raw GHO pages (bronze layer). Kept on the host so silver and gold can be rebuilt.
+      - ./data/bronze:/app/data/bronze
     depends_on:
       postgres:
         condition: service_healthy
