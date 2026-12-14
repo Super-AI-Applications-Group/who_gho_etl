@@ -1,0 +1,62 @@
+\section{Orchestration and dashboard}
+
+\subsection{One command}
+
+The whole system starts with one command:
+
+\begin{verbatim}
+cp .env.example .env        # set the passwords
+docker compose up --build
+\end{verbatim}
+
+Four services start: \texttt{postgres}, \texttt{etl}, \texttt{api} and \texttt{grafana}. The \texttt{etl} service runs the load right away and then every \texttt{ETL\_INTERVAL\_HOURS} hours (12 by default). Each run first refreshes the \texttt{countries} and \texttt{indicators} tables, then loads the observations in order, then refreshes the gold view.
+
+The pipeline is a plain Python program (\texttt{python -m src.etl}), so it can also run without Docker. One-off runs are possible with \texttt{ETL\_INTERVAL\_HOURS=0} and an optional list of diseases.
+
+\subsection{Failures}
+
+\begin{itemize}
+    \item A failed indicator is recorded, the other indicators still load, and the exit code is 1.
+    \item A database that is down makes the run fail with a message. The scheduled service logs the failure and runs again at the next interval.
+    \item Exit codes are 0 (ok), 1 (a load failed) and 2 (bad configuration, such as an unknown disease name).
+\end{itemize}
+
+\subsection{Dashboard}
+
+The dashboard is Grafana 11.6.0 \cite{grafana} at \texttt{http://127.0.0.1:3000}. The data source and the dashboard are provisioned from files in the repository, so they exist after a fresh start. It reads only the gold view, through the read-only role.
+
+Each panel answers one question from Section~\ref{sec:problem}:
+
+\begin{itemize}
+    \item \emph{Value over time}: question 1.
+    \item \emph{Latest value per country}: question 2.
+    \item \emph{Observations} table: question 3.
+\end{itemize}
+
+The indicator, breakdown and country selectors are built from the gold view, so they only offer values that have data. The country list shows only the 203 countries with COUNTRY data, not the 234 codes of the reference table.
+
+A world map is not included. It is the next panel to add.
+
+\subsection{Query API}
+
+A read-only FastAPI service on port 8000 offers the same data for other programs: \texttt{/indicators}, \texttt{/countries}, \texttt{/observations} and \texttt{/indicators/\{code\}/latest}. \texttt{/readyz} returns 503 until the tables exist, and \texttt{/health} is a liveness check.
+
+\subsection{Screenshots}
+
+Figure~\ref{fig:dashboard} is the dashboard as served by the running stack, with \texttt{MALARIA\_EST\_CASES} selected and the default ten-year range. Figure~\ref{fig:api} is the indicator list from the query API, unformatted.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/dashboard.png}
+    \caption{Grafana dashboard \emph{WHO GHO indicators}, captured from the running stack.}
+    \label{fig:dashboard}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/api_indicators.png}
+    \caption{Query API response for \texttt{/indicators}.}
+    \label{fig:api}
+\end{figure}
+
+The panel \emph{Latest value per country} shows one bar per country with its most recent value. A first version showed two single statistics, \texttt{year} and \texttt{value}: the query returned the year as a numeric column, which the bar gauge plotted as a series. The year column was removed from the query and the panel was set to show every row (Figure~\ref{fig:dashboard}).
