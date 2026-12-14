@@ -81,7 +81,7 @@ Project question: *which countries carry the highest malaria and HIV burden, and
 
 ## Data quality
 
-Each record is checked before it is loaded. A record that cannot become a valid observation is **rejected**: it is not loaded, and the run counts it by reason instead of dropping it silently. Each run prints the counts, for example `rejected 3: year out of range`.
+Each record is checked before it is loaded. A record that cannot become a valid observation is **rejected**: it is not loaded, and the run counts it by reason instead of dropping it silently. A run that rejects records prints the counts, for example `rejected 3: year out of range`.
 
 | Reason | Rule |
 |---|---|
@@ -200,7 +200,7 @@ curl "http://127.0.0.1:8000/indicators?q=malaria"
 curl "http://127.0.0.1:8000/observations?indicator=MALARIA_EST_CASES&country=BRA&country=IND&from_year=2020"
 ```
 
-The API connects with a read-only session setting, so it cannot write. Use `/readyz` for readiness checks: it returns `503` until the ETL has created the tables. The names in `/observations` need `countries` (run `--refresh-reference countries`).
+The API connects with a read-only session setting, so it cannot write. Use `/readyz` for readiness checks: it returns `503` until the ETL has created the tables. The names in `/observations` come from `countries`, which every ETL run refreshes.
 
 Run it locally without Docker (needs `DATABASE_URL`):
 
@@ -234,7 +234,7 @@ Not included yet: a world map panel.
 
 ## Reference tables
 
-Lookup tables come from the GHO dimensions. They are separate from the observations load, and each refresh upserts by code:
+Lookup tables come from the GHO dimensions. Every ETL run refreshes both before it loads observations (not with `--from-bronze`, which makes no requests). A failed refresh is printed as `FAILED reference ...` and the run continues. To refresh one table on its own:
 
 ```bash
 docker compose run --rm etl --refresh-reference countries   # 234 countries with WHO region
