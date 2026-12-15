@@ -1,0 +1,139 @@
+\documentclass[aspectratio=169,12pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+
+\graphicspath{{../report/figures/}}
+
+\title{WHO GHO ETL Pipeline}
+\subtitle{Project 1: Build an ETL Pipeline}
+\author{David Larrosa, Oumayma Chikhaoui \& Guillem Gonzalo}
+\date{16 December 2026}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{What we built}
+    \begin{itemize}
+        \item ETL pipeline from two public sources into PostgreSQL 17
+        \item Medallion layers: bronze (raw), silver (clean), gold (dashboard view)
+        \item Grafana dashboard and read-only query API
+        \item Everything runs with \texttt{docker compose up}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Sources}
+    \begin{tabular}{p{3.2cm} p{5.5cm} p{4.5cm}}
+        \toprule
+        Source & What we load & Size \\
+        \midrule
+        WHO GHO OData & 18 health indicators, 234 countries & 57{,}599 observations \\
+        World Bank API & Total population (SP.POP.TOTL), 1960--2025 & 17{,}196 rows \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{1em}
+    Population is the denominator for per-100{,}000 rates. 216 of 234 country codes have a World Bank figure.
+\end{frame}
+
+\begin{frame}{Pipeline}
+    \begin{center}
+    \begin{tabular}{c}
+        GHO OData API \\
+        $\downarrow$ extract \\
+        \textbf{Bronze}: raw JSON pages per indicator and run \\
+        $\downarrow$ transform (rejected records logged, not loaded) \\
+        \textbf{Silver}: \texttt{observations}, \texttt{countries}, \texttt{indicators}, \texttt{population} \\
+        $\downarrow$ gold \\
+        \textbf{Gold}: view \texttt{gold\_observations} \\
+        $\downarrow$ \\
+        Grafana dashboard and query API
+    \end{tabular}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Why keep the raw layer}
+    \begin{itemize}
+        \item A transform bug is fixed in code, then silver and gold are rebuilt from bronze
+        \item No second API call needed for the replay
+        \item Raw pages are git-ignored and never edited by hand
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Reliability}
+    \begin{itemize}
+        \item Retries and waits on API calls
+        \item Each indicator loads on its own: one failure does not stop the run
+        \item Reference tables (countries, indicators, population) refresh on every run
+        \item Migrations versioned in \texttt{schema\_migrations}, with an advisory lock; refuses a database newer than the code
+        \item Scheduled by \texttt{ETL\_INTERVAL\_HOURS}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Dashboard}
+    \begin{itemize}
+        \item Indicator, breakdown, country, and year filters
+        \item Value over time, latest value per country, observation table
+        \item Per-100{,}000 panel for count indicators (malaria cases and deaths, HIV)
+    \end{itemize}
+    \vspace{0.5em}
+    \begin{center}
+        \includegraphics[height=0.62\textheight]{dashboard_per100k.png}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Query API}
+    \begin{itemize}
+        \item FastAPI, read-only, port 8000
+        \item \texttt{/indicators}, \texttt{/countries}, \texttt{/observations}, \texttt{/indicators/\{code\}/latest}
+        \item \texttt{/readyz} returns 503 until tables exist; \texttt{/health} is liveness
+        \item Grafana reads with a read-only role (\texttt{grafana\_ro})
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Quality checks}
+    \begin{itemize}
+        \item 99 tests pass, including database integration tests (gold join, migrations)
+        \item ruff (check and format), ty, and pre-commit on every commit
+        \item Tests run against a database whose name ends in \texttt{\_test}; the guard refuses anything else
+        \item Secrets stay in \texttt{.env}, never in git
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations}
+    \begin{itemize}
+        \item 18 of 234 GHO country codes have no World Bank population: their rates are empty
+        \item Per-100{,}000 rates only for count indicators, not for rates or percentages
+        \item World Bank population is only available for 1960--2025
+        \item Single machine, single scheduler; no orchestrator
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Next steps}
+    \begin{itemize}
+        \item World map panel
+        \item Orchestrator (Airflow or Prefect) if the schedule needs retries across machines
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Delivered version}
+    \begin{itemize}
+        \item Tag \texttt{v1.1} on the head of \texttt{dev}: GHO and World Bank sources, per-100{,}000 panel
+        \item Report: 21 pages, in \texttt{report/}
+        \item Reproduce: clone the repository, copy \texttt{.env.example} to \texttt{.env}, run \texttt{docker compose up}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}
+    \centering
+    {\Huge Questions?}
+\end{frame}
+
+\end{document}
