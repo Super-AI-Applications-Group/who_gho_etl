@@ -21,9 +21,11 @@ GOLD_VIEW: LiteralString = """
            o.numeric_value,
            o.value_text,
            o.low,
-           o.high
+           o.high,
+           p.population
     FROM observations o
     LEFT JOIN countries c ON c.code = o.country_code
+    LEFT JOIN population p ON p.country_code = o.country_code AND p.year = o.year
     WHERE o.spatial_type = 'COUNTRY'
 """
 

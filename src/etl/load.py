@@ -6,7 +6,7 @@ from typing import LiteralString, Protocol
 
 import psycopg
 
-from src.etl.domain import Country, Indicator, Observation
+from src.etl.domain import Country, Indicator, Observation, Population
 from src.etl.migrations import migrate
 
 
@@ -138,6 +138,19 @@ class PostgresReferenceLoader:
             with self._conn.transaction(), self._conn.cursor() as cur:
                 cur.executemany(self._COUNTRIES_UPSERT, rows)
         return len(rows)
+
+    _POPULATION_UPSERT: LiteralString = """
+        INSERT INTO population (country_code, year, population)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (country_code, year) DO UPDATE SET population = EXCLUDED.population
+    """
+
+    def save_population(self, rows: Iterable[Population]) -> int:
+        values = [(p.country_code, p.year, p.population) for p in rows]
+        if values:
+            with self._conn.transaction(), self._conn.cursor() as cur:
+                cur.executemany(self._POPULATION_UPSERT, values)
+        return len(values)
 
     def close(self) -> None:
         self._conn.close()
