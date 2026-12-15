@@ -25,13 +25,13 @@ Table & Columns and key \\
 \texttt{indicators} & \texttt{code} (primary key), \texttt{name}, \texttt{language}, \texttt{archived}. \\
 \texttt{load\_runs} & \texttt{id}, \texttt{started\_at}, \texttt{finished\_at}, \texttt{status}, \texttt{indicators} (the ones that loaded). Used to decide which indicators are incremental. \\
 \texttt{schema\_migrations} & \texttt{version}, \texttt{description}, \texttt{applied\_at}. One row per schema change. \\
-\texttt{gold\_observations} & View over \texttt{observations} and \texttt{countries}: country rows only, with \texttt{country\_name} and \texttt{region\_name}. \\
+\texttt{gold\_observations} & View over \texttt{observations}, \texttt{countries} and \texttt{population}: country rows only, with \texttt{country\_name}, \texttt{region\_name} and the year's \texttt{population}. \\
 \bottomrule
 \end{tabular}
 
 \subsection{Schema changes are versioned}
 
-The schema is not changed by hand. Each change is a numbered migration in \texttt{src/etl/migrations.py}. Migration 1 creates the base tables and migration 2 adds the provenance columns. A migration runs once, in order, in one transaction, and is recorded in \texttt{schema\_migrations}. A database created by an older version is upgraded at the next start. A database whose version is newer than the code is refused, so an old ETL never writes into a schema it does not know. This is the ``migration script'' the course asks for, and the README documents the rule for adding version 3.
+The schema is not changed by hand. Each change is a numbered migration in \texttt{src/etl/migrations.py}. Migration 1 creates the base tables, migration 2 adds the provenance columns and migration 3 creates the \texttt{population} table. A migration runs once, in order, in one transaction, and is recorded in \texttt{schema\_migrations}. A database created by an older version is upgraded at the next start. A database whose version is newer than the code is refused, so an old ETL never writes into a schema it does not know. This is the ``migration script'' the course asks for, and the README documents the rule for adding the next version.
 
 \subsection{Idempotent load}
 

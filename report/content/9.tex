@@ -4,7 +4,7 @@
 \subsection{Limitations}
 
 \begin{itemize}
-    \item \textbf{One source only.} The project loads only the WHO GHO API. The course asks for more than one source for the Extract criterion. A second source (World Bank population, to turn counts into rates per 100{,}000) is proposed but not yet added.
+    \item \textbf{Rates need a population.} The per-100{,}000 rate uses World Bank population for the same year. 18 of the 234 GHO country codes have no World Bank figure (small territories and the former Sudan code \texttt{SDN736}), so their rate stays empty. Population before 1960 and after 2025 is not available. The rate is shown only for count indicators; a percentage or a rate divided by population would be meaningless.
     \item \textbf{Retry of cut responses not reproduced live.} The \texttt{IncompleteRead} fix is covered by a unit test that simulates the error. The live API was not made to cut a response.
     \item \textbf{Bronze bytes may differ.} Pages are parsed and written back as JSON. The content is the same, but the bytes can differ from the original response.
     \item \textbf{Partial runs leave partial bronze.} A run that fails midway leaves the pages it saved. A replay then loads only those pages.
@@ -16,7 +16,7 @@
 
 \subsection{Next steps}
 
-Add the second source and the rates per 100{,}000. Add the world map panel. Add an orchestrator (Airflow or Prefect) if the schedule needs retries across machines.
+Capture a dashboard screenshot of the new per-100{,}000 panel. Add the world map panel. Add an orchestrator (Airflow or Prefect) if the schedule needs retries across machines.
 
 \subsection{Who did what}
 

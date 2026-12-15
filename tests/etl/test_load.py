@@ -134,9 +134,10 @@ def test_migrations_are_recorded_once_and_newer_schema_is_refused():
     assert _rows("SELECT version FROM schema_migrations ORDER BY version") == [
         (1,),
         (2,),
+        (3,),
     ]
     PostgresLoader(TEST_URL).close()
-    assert _rows("SELECT count(*) FROM schema_migrations") == [(2,)]
+    assert _rows("SELECT count(*) FROM schema_migrations") == [(3,)]
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute(
             "INSERT INTO schema_migrations (version, description) VALUES (99, 'future')"

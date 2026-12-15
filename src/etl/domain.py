@@ -40,6 +40,15 @@ class Country:
 
 
 @dataclass(frozen=True, slots=True)
+class Population:
+    """Total population of one country in one year, from the World Bank."""
+
+    country_code: str
+    year: int
+    population: float
+
+
+@dataclass(frozen=True, slots=True)
 class Indicator:
     """One GHO indicator. Archived ones are kept, flagged, for old data."""
 
