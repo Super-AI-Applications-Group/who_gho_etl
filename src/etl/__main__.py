@@ -28,8 +28,9 @@ from src.etl.reference import (
 )
 from src.etl.schedule import run_every
 from src.etl.transform import GhoTransformer
+from src.etl.worldbank import WorldBankSource, refresh_population
 
-REFERENCE_TABLES = ("countries", "indicators")
+REFERENCE_TABLES = ("countries", "indicators", "population")
 
 
 def run_etl(
@@ -99,14 +100,21 @@ def refresh_references(settings: Settings) -> None:
     A failure is logged and the run goes on: the observations do not need the names.
     """
     source = GhoReferenceSource(UrllibJsonFetcher(), settings.base_url)
+    worldbank = WorldBankSource(
+        UrllibJsonFetcher(),
+        bronze=BronzeStore(
+            settings.bronze_dir, datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        ),
+    )
     loader = PostgresReferenceLoader(settings.database_url)
     try:
         for table, refresh in (
-            ("countries", refresh_countries),
-            ("indicators", refresh_indicators),
+            ("countries", lambda: refresh_countries(source, loader)),
+            ("indicators", lambda: refresh_indicators(source, loader)),
+            ("population", lambda: refresh_population(worldbank, loader)),
         ):
             try:
-                refresh(source, loader)
+                refresh()
             except ExtractError as exc:
                 print(f"FAILED reference {table}: {exc}", file=sys.stderr)
     finally:
@@ -122,6 +130,14 @@ def refresh_reference(settings: Settings, table: str) -> int:
             written = refresh_countries(source, loader)
         elif table == "indicators":
             written = refresh_indicators(source, loader)
+        elif table == "population":
+            worldbank = WorldBankSource(
+                UrllibJsonFetcher(),
+                bronze=BronzeStore(
+                    settings.bronze_dir, datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+                ),
+            )
+            written = refresh_population(worldbank, loader)
         else:  # argparse limits the choices, so this is only a guard
             raise ValueError(f"unknown reference table: {table}")
     except ExtractError as exc:
