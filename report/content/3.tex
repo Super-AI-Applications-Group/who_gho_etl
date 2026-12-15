@@ -4,6 +4,10 @@
 
 The source is the public GHO OData API \cite{gho_api}. It needs no key, so no credential is in the code. Each indicator is read page by page with \texttt{\$top} and \texttt{\$skip}. A page holds at most 500 records; larger pages are rejected by the API. For incremental runs the request adds \texttt{\$filter=TimeDim ge <year>}. The filter on \texttt{TimeDim} works, while a filter on \texttt{Date} does not.
 
+\subsection{Second source: World Bank population}
+
+The second source is the World Bank population series \cite{worldbank} (indicator \texttt{SP.POP.TOTL}). One request returns every country and year, 1960 to 2025, in a \texttt{[meta, rows]} list. The ETL keeps the rows with a country code and a value, and stores them in \texttt{population} (Section~\ref{sec:load}). The World Bank uses the same ISO3 codes as GHO for countries, so the two sources join on country and year. The raw response is saved to bronze as \texttt{WB\_SP.POP.TOTL}. The population is refreshed on every run, before the observations load, so a failed World Bank call does not stop the GHO load.
+
 \subsection{Failures, retries and waits}
 
 The fetcher (\texttt{src/etl/http.py}) handles these cases:

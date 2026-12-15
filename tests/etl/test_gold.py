@@ -5,7 +5,7 @@ import os
 import psycopg
 import pytest
 
-from src.etl.domain import Country, Observation
+from src.etl.domain import Country, Observation, Population
 from src.etl.gold import refresh_gold
 from src.etl.load import PostgresLoader, PostgresReferenceLoader
 
@@ -20,9 +20,10 @@ def test_gold_keeps_countries_only_and_joins_names():
         conn.execute("DROP TABLE IF EXISTS observations")
         conn.execute("DROP TABLE IF EXISTS countries")
         conn.execute("DROP TABLE IF EXISTS schema_migrations")
-    PostgresReferenceLoader(TEST_URL).save_countries(
-        [Country("URY", "Uruguay", "AMR", "Americas")]
-    )
+    reference = PostgresReferenceLoader(TEST_URL)
+    reference.save_countries([Country("URY", "Uruguay", "AMR", "Americas")])
+    reference.save_population([Population("URY", 2020, 3_000_000.0)])
+    reference.close()
     loader = PostgresLoader(TEST_URL)
     loader.load(
         [
@@ -40,10 +41,10 @@ def test_gold_keeps_countries_only_and_joins_names():
 
     with psycopg.connect(TEST_URL) as conn:
         rows = conn.execute(
-            "SELECT indicator_code, country_code, country_name, region_name, numeric_value "
+            "SELECT indicator_code, country_code, country_name, region_name, numeric_value, population "
             "FROM gold_observations"
         ).fetchall()
-    assert rows == [("HIV_1", "URY", "Uruguay", "Americas", 5.0)]
+    assert rows == [("HIV_1", "URY", "Uruguay", "Americas", 5.0, 3_000_000.0)]
     # The view depends on observations; drop it so later tests can drop the table.
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP VIEW IF EXISTS gold_observations")

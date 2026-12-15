@@ -60,6 +60,18 @@ MIGRATIONS: tuple[Migration, ...] = (
         ALTER TABLE observations ADD COLUMN IF NOT EXISTS source_updated TIMESTAMPTZ
         """,
     ),
+    (
+        3,
+        "population from the World Bank, for per-100,000 rates",
+        """
+        CREATE TABLE IF NOT EXISTS population (
+            country_code TEXT NOT NULL,
+            year         INTEGER NOT NULL,
+            population   DOUBLE PRECISION NOT NULL,
+            PRIMARY KEY (country_code, year)
+        )
+        """,
+    ),
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]

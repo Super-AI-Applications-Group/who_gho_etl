@@ -25,8 +25,8 @@ Grafana dashboard and query API
 Layer & What it holds & In this project \\
 \midrule
 Bronze & Raw data, exactly as the source sent it & JSON pages saved per indicator and per run, in \texttt{data/bronze}. Git-ignored, never edited by hand. \\
-Silver & Clean, validated, typed data & Tables \texttt{observations}, \texttt{countries}, \texttt{indicators} in PostgreSQL. \\
-Gold & Data shaped for the questions & View \texttt{gold\_observations}: country rows only, with country and WHO region names. \\
+Silver & Clean, validated, typed data & Tables \texttt{observations}, \texttt{countries}, \texttt{indicators}, \texttt{population} in PostgreSQL. \\
+Gold & Data shaped for the questions & View \texttt{gold\_observations}: country rows only, with country and WHO region names and the year's population. \\
 \bottomrule
 \end{tabular}
 

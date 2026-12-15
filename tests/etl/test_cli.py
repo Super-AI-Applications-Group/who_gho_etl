@@ -79,6 +79,7 @@ def test_reference_failure_does_not_stop_the_other_table(monkeypatch, capsys):
     monkeypatch.setattr(cli, "PostgresReferenceLoader", lambda url: FakeLoader())
     monkeypatch.setattr(cli, "refresh_countries", countries_down)
     monkeypatch.setattr(cli, "refresh_indicators", indicators_ok)
+    monkeypatch.setattr(cli, "refresh_population", lambda source, loader: 0)
     cli.refresh_references(Settings.from_env())
     assert refreshed == ["indicators"]
     assert "FAILED reference countries: countries down" in capsys.readouterr().err

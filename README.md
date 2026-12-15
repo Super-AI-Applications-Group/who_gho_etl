@@ -2,7 +2,7 @@
 
 ETL pipeline that extracts infectious-disease data from the World Health Organization's Global Health Observatory (GHO) OData API, transforms it, and loads it into PostgreSQL.
 
-- **Data source:** WHO GHO OData API, base URL `https://ghoapi.azureedge.net/api` (see [who.int/data/gho/info/gho-odata-api](https://who.int/data/gho/info/gho-odata-api)).
+- **Data sources:** WHO GHO OData API, base URL `https://ghoapi.azureedge.net/api` (see [who.int/data/gho/info/gho-odata-api](https://who.int/data/gho/info/gho-odata-api)), and the World Bank population API, `https://api.worldbank.org/v2` (indicator `SP.POP.TOTL`), used as the denominator for per-100,000 rates.
 - **Access:** public. No API key or login.
 - **Diseases:** defined in [`config/diseases.toml`](config/diseases.toml). Today: HIV, malaria, tuberculosis, cholera, hepatitis, leprosy and vaccine coverage (DTP, polio, measles).
 - **Scheduling:** `docker compose up` runs the ETL every 12 hours (`ETL_INTERVAL_HOURS`). See [Scheduled runs](#scheduled-runs).
@@ -95,7 +95,7 @@ Values that are not usable but do not make the row wrong are cleaned, not reject
 
 ## Gold layer
 
-`gold_observations` is a view over `observations` and `countries`. It keeps only country-level rows (`spatial_type = 'COUNTRY'`), so WHO regions and income groups never appear next to countries, and adds the country name and WHO region. It holds no data: `src/etl/gold.py` drops and recreates it after every load, so it cannot go stale. The dashboard reads only this view.
+`gold_observations` is a view over `observations`, `countries` and `population`. It keeps only country-level rows (`spatial_type = 'COUNTRY'`), so WHO regions and income groups never appear next to countries, and adds the country name, WHO region and the country's population for that year (`population`, from the World Bank; `NULL` when the World Bank has no figure). It holds no data: `src/etl/gold.py` drops and recreates it after every load, so it cannot go stale. The dashboard reads only this view.
 
 ## Database schema
 
@@ -105,6 +105,7 @@ The tables are created and changed by numbered migrations in `src/etl/migrations
 |---|---|
 | 1 | Base tables: `observations`, `load_runs`, `countries`, `indicators` |
 | 2 | Provenance columns on `observations`: `dimension_type`, `spatial_type`, `data_source`, `comments`, `source_updated` |
+| 3 | `population` table: World Bank population by country and year |
 
 To change the schema, add a new migration with the next number and never edit one that has shipped. A database whose version is newer than the ETL's is refused at start-up, so an old ETL never writes into a schema it does not know. Check the current version with `SELECT max(version) FROM schema_migrations;`.
 
@@ -234,11 +235,12 @@ Not included yet: a world map panel.
 
 ## Reference tables
 
-Lookup tables come from the GHO dimensions. Every ETL run refreshes both before it loads observations (not with `--from-bronze`, which makes no requests). A failed refresh is printed as `FAILED reference ...` and the run continues. To refresh one table on its own:
+Lookup tables come from the GHO dimensions, and `population` from the World Bank. Every ETL run refreshes all three before it loads observations (not with `--from-bronze`, which makes no requests). A failed refresh is printed as `FAILED reference ...` and the run continues. To refresh one table on its own:
 
 ```bash
 docker compose run --rm etl --refresh-reference countries   # 234 countries with WHO region
 docker compose run --rm etl --refresh-reference indicators  # ~3,100 indicator codes and names
+docker compose run --rm etl --refresh-reference population  # World Bank population, 1960-2025 (~17,000 rows)
 ```
 
 - `countries(code, name, region_code, region_name)`. Joining it to `observations` on `country_code` gives names. About 11 observation codes are WHO regions and World Bank groups (for example `AFR`, `GLOBAL`, `WB_LMI`) rather than countries, so they have no row here.
@@ -280,11 +282,12 @@ The pipeline follows Extract → Transform → Load. Each stage is behind a smal
 | `src/etl/load.py` | `PostgresLoader`: upsert on (indicator, country, year, dimension), and the `load_runs` log. `PostgresReferenceLoader`: `countries` and `indicators` tables |
 | `src/etl/pipeline.py` | `Pipeline`: runs the three stages per indicator; a failed indicator does not stop the run. Computes the incremental year window |
 | `src/etl/reference.py` | `GhoReferenceSource`: reads the countries and indicators dimensions from GHO and upserts them |
+| `src/etl/worldbank.py` | `WorldBankSource`: second source. Reads total population per country and year, saves the raw response to bronze (`WB_SP.POP.TOTL`) and upserts `population` |
 | `src/etl/migrations.py` | Numbered schema migrations, recorded in `schema_migrations`; refuses a newer schema |
 | `src/etl/gold.py` | `refresh_gold`: recreates the `gold_observations` view after each load |
 | `src/etl/bronze.py` | `BronzeStore` writes each raw page; `BronzeExtractor` replays them (`--from-bronze`) |
 | `src/etl/schedule.py` | `run_every`: repeats a run on the `ETL_INTERVAL_HOURS` interval |
-| `src/etl/domain.py` | Dataclasses: `Observation`, `Country`, `Indicator` |
+| `src/etl/domain.py` | Dataclasses: `Observation`, `Country`, `Indicator`, `Population` |
 | `src/etl/catalog.py` | Reads `config/diseases.toml` |
 | `src/etl/config.py` | Settings from environment variables |
 | `src/etl/__main__.py` | Command-line entry point |
@@ -297,6 +300,7 @@ Data model:
   - Provenance: `spatial_type` (`COUNTRY`, `REGION`, `GLOBAL`, ...) tells country rows from region and group rows; `data_source`, `comments` and `source_updated` (GHO's `Date`) say where a value comes from and when it was last changed.
   - Columns added after the first release are empty until a full load: run `docker compose run --rm -e ETL_INTERVAL_HOURS=0 etl --full` once.
 - `countries(code, name, region_code, region_name)` and `indicators(code, name, language, archived)`, from the reference refresh.
+- `population(country_code, year, population)`, from the World Bank refresh. Keyed like `countries` by ISO3 code, so it joins to `observations` on `country_code` and `year`.
 - `load_runs(id, started_at, finished_at, status, indicators)`: one row per ETL run. Incremental loads read it to know which indicators already loaded.
 
 ## Contributing and branch protection
