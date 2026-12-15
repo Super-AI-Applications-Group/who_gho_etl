@@ -44,13 +44,20 @@ A read-only FastAPI service on port 8000 offers the same data for other programs
 
 \subsection{Screenshots}
 
-Figure~\ref{fig:dashboard} is the dashboard as served by the running stack, with \texttt{MALARIA\_EST\_CASES} selected and the default ten-year range. Figure~\ref{fig:api} is the indicator list from the query API, unformatted.
+Figure~\ref{fig:dashboard} is the dashboard as served by the running stack, with \texttt{MALARIA\_EST\_CASES} selected and the default ten-year range. Figure~\ref{fig:dashboard-rate} shows the per-100,000 panel below the table, with the same selection. Figure~\ref{fig:api} is the indicator list from the query API, unformatted.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{figures/dashboard.png}
     \caption{Grafana dashboard \emph{WHO GHO indicators}, captured from the running stack.}
     \label{fig:dashboard}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{figures/dashboard_per100k.png}
+    \caption{Grafana dashboard with the \emph{Per 100,000 population} panel (bottom), captured from the running stack after the World Bank load.}
+    \label{fig:dashboard-rate}
 \end{figure}
 
 \begin{figure}[H]
