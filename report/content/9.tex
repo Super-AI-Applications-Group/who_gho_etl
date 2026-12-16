@@ -24,9 +24,9 @@ Add the world map panel. Add an orchestrator (Airflow or Prefect) if the schedul
 \toprule
 Member & Contribution \\
 \midrule
-Guillem Gonzalo & Infrastructure: Docker Compose, PostgreSQL, Grafana and the API. Extraction: GHO and World Bank pages, retries, bronze snapshots and replay. \\
-David Larrosa & Transformation: normalization, validation, rejections, data-quality counts. \\
-Oumayma Chikhaoui & Load: idempotent loading into PostgreSQL, numbered migrations, reference tables and the gold view. \\
+Guillem Gonzalo & Project setup and CI. Docker Compose, PostgreSQL service, Grafana dashboard with the read-only role, FastAPI query API. Extraction: GHO catalog, retries for cut responses, raw pages saved to bronze with replay, recurring schedule. \\
+David Larrosa & World Bank population as second source. One row per key within an indicator. Gold view for the dashboard. Provenance and every breakdown kept in observations. \\
+Oumayma Chikhaoui & PostgreSQL loader replacing SQLite. Indicators and countries tables from the GHO catalog and dimensions. Incremental loads with a per-run log and \texttt{--full}. Rejection and counting of unusable records, versioned schema migrations. \\
  &  \\
 \bottomrule
 \end{tabular}
