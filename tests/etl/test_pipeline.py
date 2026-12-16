@@ -107,3 +107,16 @@ def test_rejected_records_are_counted_by_reason():
         "year out of range": 1,
         "missing indicator or country": 2,
     }
+
+
+def test_duplicate_keys_within_an_indicator_load_once_and_last_copy_wins():
+    old, new = _record("A", 2000), _record("A", 2000)
+    old["NumericValue"], new["NumericValue"] = 1.0, 2.0
+    data: dict[str, list[GhoRecord]] = {"A": [old, _record("A", 2001), new]}
+    loader = FakeLoader()
+    stats = Pipeline(FakeExtractor(data), GhoTransformer(), loader).run(["A"])
+    assert stats.records_read == 3
+    assert stats.observations_loaded == 2
+    assert stats.rejected == {"duplicate key": 1}
+    loaded = {o.year: o.numeric_value for b in loader.batches for o in b}
+    assert loaded == {2000: 2.0, 2001: 1.0}
