@@ -15,9 +15,9 @@ If extraction fails for one indicator, the error is logged, the other indicators
 
 ## Slide 12 · Reproducibility (0:50)
 
-"The version is pinned with tags v1.0 and v1.1. `uv.lock` pins the dependencies, and the Docker images are tagged. The schema changes only through numbered migrations. Each run saves its raw responses to bronze with a timestamp, and they can be reprocessed from there with `--from-bronze`.
+"The version is pinned with tags v1.0, v1.1 and v1.2. `uv.lock` pins the dependencies, and the Docker images are tagged. The schema changes only through numbered migrations. Each run saves its raw responses to bronze with a timestamp, and they can be reprocessed from there with `--from-bronze`.
 
-On the `dev` branch the test suite gives 76 passed and 24 skipped. The 24 skipped tests need PostgreSQL, and we did not run them here because Docker was not running. Ruff and the type checker pass. We have not yet verified that the v1.1 tag reproduces from scratch."
+On the `dev` branch the test suite gives 76 passed and 24 skipped. The 24 skipped tests need PostgreSQL, and we did not run them in the local run shown. Ruff and the type checker pass. We have not yet verified that the v1.1 tag reproduces from scratch."
 
 
 ## Slide 13 · Limitations (0:40)
