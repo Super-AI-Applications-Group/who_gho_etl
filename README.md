@@ -109,6 +109,8 @@ The tables are created and changed by numbered migrations in `src/etl/migrations
 
 To change the schema, add a new migration with the next number and never edit one that has shipped. A database whose version is newer than the ETL's is refused at start-up, so an old ETL never writes into a schema it does not know. Check the current version with `SELECT max(version) FROM schema_migrations;`.
 
+**Duplicates.** A row in `observations` is identified by `(indicator_code, country_code, year, dimension)`. Within one indicator, a repeated record for the same key is not loaded: the last copy is kept (so a replay from bronze keeps the newest revision) and each earlier copy is counted as `rejected N: duplicate key`. Across runs, the upsert on the same key updates the row instead of inserting a second one.
+
 ## Checking that it works
 
 **1. Did the run succeed?** The last lines of the ETL log show a summary:
