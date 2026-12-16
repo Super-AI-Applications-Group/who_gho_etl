@@ -37,6 +37,8 @@ The schema is not changed by hand. Each change is a numbered migration in \textt
 
 The loader upserts on the primary key in batches of 1{,}000 rows. Because the key is the upsert target, a rerun updates rows instead of adding them. A replay from bronze (run after the load above, with all three stored runs) left the table at 57{,}599 observations, so the stored raw pages are enough to rebuild it. A rerun on an already loaded database was not measured separately.
 
+\paragraph{Duplicates.} The key is \texttt{(indicator\_code, country\_code, year, dimension)}. Before loading, the pipeline keeps one row per key for each indicator. If the same key arrives twice in one run, the last copy wins and each earlier copy is counted as \texttt{duplicate key} in the run summary. The last copy matters for a replay from bronze, which reads the stored runs oldest first, so a later revision replaces an earlier one. In the data loaded so far, the GHO pages contain no repeated key within a run (123{,}842 rows checked). The rule is a guard against paging that repeats rows, not a fix for a problem seen in the data.
+
 \subsection{Gold refresh}
 
 After each load, \texttt{refresh\_gold} drops and recreates the view in one transaction. The view holds no data, so it cannot go stale.
