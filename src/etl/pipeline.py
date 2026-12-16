@@ -67,6 +67,10 @@ class Pipeline:
     def _observations(
         self, indicator: str, since_year_: int | None, stats: RunStats
     ) -> Iterator[Observation]:
+        # One row per (country, year, dimension) per indicator. The last copy wins,
+        # so a replay from bronze (oldest run first) keeps the newest revision.
+        # Earlier copies are counted as "duplicate key". Buffers the indicator in memory.
+        latest: dict[tuple[str, int, str], Observation] = {}
         for record in self._extractor.extract(indicator, since_year_):
             stats.records_read += 1
             try:
@@ -74,4 +78,10 @@ class Pipeline:
             except RejectedRecord as exc:
                 stats.rejected[exc.reason] = stats.rejected.get(exc.reason, 0) + 1
                 continue
-            yield observation
+            key = (observation.country_code, observation.year, observation.dimension)
+            if key in latest:
+                stats.rejected["duplicate key"] = (
+                    stats.rejected.get("duplicate key", 0) + 1
+                )
+            latest[key] = observation
+        yield from latest.values()
