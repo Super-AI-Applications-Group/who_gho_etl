@@ -84,5 +84,10 @@ class GhoExtractor:
         if not isinstance(payload, dict) or not isinstance(payload.get("value"), list):
             raise ExtractError(f"{indicator}: unexpected response shape")
         if self._bronze is not None:
-            self._bronze.save_page(indicator, skip, payload)
+            self._bronze.save_page(
+                indicator,
+                skip,
+                payload,
+                raw_body=getattr(self._fetcher, "last_raw_body", None),
+            )
         return cast(list[GhoRecord], payload["value"])

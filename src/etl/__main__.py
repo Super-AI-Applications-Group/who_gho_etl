@@ -49,7 +49,11 @@ def run_etl(
     catalog = load_catalog(settings.catalog_path)
     indicators = list(dict.fromkeys(code for d in diseases for code in catalog[d]))
     if not from_bronze:
-        refresh_references(settings)
+        try:
+            refresh_references(settings)
+        except ExtractError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
 
     loader = PostgresLoader(settings.database_url)
     try:
@@ -78,7 +82,8 @@ def run_etl(
         stats = pipeline.run(indicators, since)
         status = "partial" if stats.indicators_failed else "ok"
         loader.record_run(started, datetime.now(UTC), status, stats.indicators_ok)
-        refresh_gold(settings.database_url)
+        if not stats.indicators_failed:
+            refresh_gold(settings.database_url)
     finally:
         loader.close()
 
@@ -95,9 +100,9 @@ def run_etl(
 
 
 def refresh_references(settings: Settings) -> None:
-    """Refresh ``countries`` and ``indicators`` so names exist before observations load.
+    """Refresh countries, indicators and population before loading observations.
 
-    A failure is logged and the run goes on: the observations do not need the names.
+    Raise ExtractError immediately if any reference source fails.
     """
     source = GhoReferenceSource(UrllibJsonFetcher(), settings.base_url)
     worldbank = WorldBankSource(
@@ -116,7 +121,7 @@ def refresh_references(settings: Settings) -> None:
             try:
                 refresh()
             except ExtractError as exc:
-                print(f"FAILED reference {table}: {exc}", file=sys.stderr)
+                raise ExtractError(f"FAILED reference {table}: {exc}") from exc
     finally:
         loader.close()
 

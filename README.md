@@ -326,6 +326,69 @@ Workflow:
 3. Wait for the checks to finish green, then rebase-merge into `dev`.
 4. When `dev` is ready for release, open a pull request from `dev` into `main` and rebase-merge it.
 
+## Data integrity and strict failure handling
+
+### Raw data preservation
+Successful WHO GHO and World Bank responses
+are stored using their original HTTP body bytes,
+without JSON re-serialization.
+
+### Data versioning and integrity
+Each new bronze snapshot has a metadata manifest
+stored under `data/bronze/_manifests/`.
+
+The manifest contains:
+- Indicator identifier
+- Run identifier
+- Page offset
+- File name
+- File size in bytes
+- SHA-256 checksum
+- Original bytes preservation status
+
+During GHO bronze replay, checksums are verified
+when a manifest is available. Corrupted files
+are rejected. Legacy files without manifests
+remain readable but are not integrity-verified.
+
+### Fail-fast execution
+By default, an extraction failure stops the
+processing of subsequent indicators.
+
+A reference source failure stops the ETL run
+with exit code 1.
+
+The gold refresh is skipped when an indicator
+fails. Previously loaded data is not rolled back.
+
+### Local validation
+- 80 tests passed
+- 24 PostgreSQL-dependent tests skipped
+- 0 failed tests
+- Ruff and type checking passed
+
+Full database integration testing remains required.
+
+## Data integrity and reliability improvements
+
+- Original HTTP response bytes are preserved for
+  successful WHO and World Bank data extractions.
+- Bronze snapshots include metadata manifests
+  with SHA-256 checksums, timestamps and file sizes.
+- GHO bronze replay verifies file integrity when
+  a manifest is available.
+- Corrupted files are rejected.
+- Source URLs, timestamps and response sizes
+  are logged during extraction.
+- Fail-fast execution stops subsequent processing
+  when an indicator or reference extraction fails.
+- Gold refresh is skipped after an indicator failure.
+
+Limitations:
+- Legacy files without manifests are not verified.
+- Previously loaded data is not rolled back on failure.
+- Long-term snapshot storage remains an improvement.
+
 ## License
 
 See [LICENSE](LICENSE).

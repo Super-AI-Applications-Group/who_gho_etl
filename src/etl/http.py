@@ -7,6 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Protocol
 
 
@@ -37,9 +38,12 @@ class UrllibJsonFetcher:
         self._retries = retries
         self._backoff = backoff
         self._sleep = sleep
+        self.last_raw_body: bytes | None = None
 
     def get_json(self, url: str, params: Mapping[str, str]) -> object:
+        self.last_raw_body = None
         full_url = f"{url}?{urllib.parse.urlencode(params)}" if params else url
+        print(f"[{datetime.now(UTC).isoformat()}] Fetching source: {full_url}")
         attempt = 0
         while True:
             try:
@@ -47,7 +51,15 @@ class UrllibJsonFetcher:
                     full_url, timeout=self._timeout
                 ) as response:
                     body = response.read()
-                return json.loads(body)
+                self.last_raw_body = body
+                payload = json.loads(body)
+
+                print(
+                    f"[{datetime.now(UTC).isoformat()}] "
+                    f"Successfully fetched {len(body)} bytes from {full_url}"
+                )
+
+                return payload
             except urllib.error.HTTPError as exc:
                 retryable = exc.code == 429 or exc.code >= 500
                 if not retryable or attempt >= self._retries:

@@ -1,8 +1,13 @@
+import hashlib
+import io
 import json
 from collections.abc import Mapping
 
+import pytest
+
 from src.etl.bronze import BronzeExtractor, BronzeStore
 from src.etl.extract import GhoExtractor, GhoRecord
+from src.etl.http import UrllibJsonFetcher
 
 
 class FakeFetcher:
@@ -41,3 +46,60 @@ def test_replay_returns_all_runs_oldest_first(tmp_path):
 
 def test_missing_indicator_replays_nothing(tmp_path):
     assert list(BronzeExtractor(tmp_path).extract("NOPE")) == []
+
+
+def test_original_bytes_are_preserved(tmp_path):
+    raw = b'{ "value" : [] }\n'
+
+    store = BronzeStore(tmp_path, "test_run")
+    path = store.save_page("IND", 0, {"value": []}, raw_body=raw)
+
+    assert path.read_bytes() == raw
+
+
+def test_manifest_contains_correct_sha256(tmp_path):
+    raw = b'{"value": []}'
+
+    store = BronzeStore(tmp_path, "test_run")
+    path = store.save_page("IND", 0, {"value": []}, raw_body=raw)
+
+    manifest_path = tmp_path / "_manifests" / "IND" / path.name
+
+    metadata = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert metadata["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert metadata["size_bytes"] == len(raw)
+    assert metadata["original_bytes"] is True
+
+
+def test_replay_rejects_corrupted_file(tmp_path):
+    store = BronzeStore(tmp_path, "test_run")
+    path = store.save_page("IND", 0, {"value": []})
+
+    path.write_bytes(b'{"value": [123]}')
+
+    with pytest.raises(ValueError, match="Bronze integrity check failed"):
+        list(BronzeExtractor(tmp_path).extract("IND"))
+
+
+def test_http_response_is_saved_without_modification(tmp_path, monkeypatch):
+    raw = b'{ "value" : [] }\n'
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: io.BytesIO(raw),
+    )
+
+    bronze = BronzeStore(tmp_path, "test_run")
+
+    extractor = GhoExtractor(
+        UrllibJsonFetcher(),
+        "https://api.test",
+        bronze=bronze,
+    )
+
+    list(extractor.extract("IND"))
+
+    path = tmp_path / "IND" / "test_run_skip0000000.json"
+
+    assert path.read_bytes() == raw

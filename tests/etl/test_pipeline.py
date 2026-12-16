@@ -63,8 +63,12 @@ def test_loads_all_indicators_in_batches():
 def test_failed_indicator_does_not_stop_the_run():
     data = {"B": [_record("B", 2000)]}
     stats = Pipeline(
-        FakeExtractor(data, broken=frozenset({"A"})), GhoTransformer(), FakeLoader()
+        FakeExtractor(data, broken=frozenset({"A"})),
+        GhoTransformer(),
+        FakeLoader(),
+        fail_fast=False,
     ).run(["A", "B"])
+
     assert stats.indicators_ok == ["B"]
     assert list(stats.indicators_failed) == ["A"]
     assert stats.observations_loaded == 1
@@ -120,3 +124,19 @@ def test_duplicate_keys_within_an_indicator_load_once_and_last_copy_wins():
     assert stats.rejected == {"duplicate key": 1}
     loaded = {o.year: o.numeric_value for b in loader.batches for o in b}
     assert loaded == {2000: 2.0, 2001: 1.0}
+
+
+def test_fail_fast_stops_after_failed_indicator():
+    data = {"B": [_record("B", 2000)]}
+    extractor = FakeExtractor(data, broken=frozenset({"A"}))
+
+    stats = Pipeline(
+        extractor,
+        GhoTransformer(),
+        FakeLoader(),
+    ).run(["A", "B"])
+
+    assert stats.indicators_ok == []
+    assert list(stats.indicators_failed) == ["A"]
+    assert stats.observations_loaded == 0
+    assert "B" not in extractor.since

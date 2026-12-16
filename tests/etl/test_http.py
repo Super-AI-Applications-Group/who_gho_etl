@@ -75,3 +75,16 @@ def test_truncated_body_is_retried(monkeypatch: pytest.MonkeyPatch):
     assert fetcher.get_json("http://x/IND", {}) == {"value": []}
     assert len(calls) == 2
     assert sleeps == [0.5]
+
+
+def test_source_url_is_logged(monkeypatch, capsys):
+    urlopen, _ = _fake_urlopen([{"value": []}])
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    UrllibJsonFetcher().get_json("https://api.test/IND", {})
+
+    output = capsys.readouterr().out
+
+    assert "Fetching source: https://api.test/IND" in output
+    assert "Successfully fetched" in output
+    assert "bytes from https://api.test/IND" in output
