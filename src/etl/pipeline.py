@@ -37,6 +37,7 @@ class Pipeline:
         transformer: Transformer,
         loader: Loader,
         batch_size: int = 1000,
+        fail_fast: bool = True,
     ) -> None:
         if batch_size < 1:
             raise ValueError("batch_size must be at least 1")
@@ -44,6 +45,7 @@ class Pipeline:
         self._transformer = transformer
         self._loader = loader
         self._batch_size = batch_size
+        self._fail_fast = fail_fast
 
     def run(
         self, indicators: Iterable[str], since_years: Mapping[str, int] | None = None
@@ -60,6 +62,8 @@ class Pipeline:
                     stats.observations_loaded += self._loader.load(batch)
             except ExtractError as exc:
                 stats.indicators_failed[indicator] = str(exc)
+                if self._fail_fast:
+                    break
             else:
                 stats.indicators_ok.append(indicator)
         return stats

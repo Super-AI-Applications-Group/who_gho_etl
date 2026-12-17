@@ -51,7 +51,12 @@ class WorldBankSource:
         ):
             raise ExtractError(f"{BRONZE_NAME}: unexpected response shape")
         if self._bronze is not None:
-            self._bronze.save_page(BRONZE_NAME, 0, payload)
+            self._bronze.save_page(
+                BRONZE_NAME,
+                0,
+                payload,
+                raw_body=getattr(self._fetcher, "last_raw_body", None),
+            )
 
         rows = []
         for row in payload[1]:
